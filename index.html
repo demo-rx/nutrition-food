@@ -115,7 +115,7 @@
           </a>
           <a href="coach-desk.html" class="feature-pill" id="pill-desk" data-desk-only hidden>
             <span class="feat-ico" aria-hidden="true">👁</span>
-            <span>وضعیت ورزشکارها</span>
+            <span>میز کار مربی</span>
           </a>
           <a href="inbox.html" class="feature-pill" id="pill-inbox" data-admin-only hidden>
             <span class="feat-ico" aria-hidden="true">✉</span>
@@ -217,22 +217,47 @@
     </a>
   </nav>
 
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
   <script src="js/ads.js?v=2"></script>
   <script src="js/pwa.js"></script>
   <script src="js/notices.js"></script>
   <script>
-    const user = HNP.currentUser();
+    let user = HNP.currentUser();
     function paintRolePills(viewer) {
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.hidden = !viewer?.admin;
       });
+      const coachView = Boolean(
+        viewer?.coachDeskId
+        || viewer?.role === 'coach'
+        || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
+      );
       document.querySelectorAll('[data-desk-only]').forEach((el) => {
-        el.hidden = !(viewer?.admin || viewer?.coachDeskId || viewer?.role === 'coach');
+        el.hidden = !coachView;
       });
     }
     paintRolePills(user);
+    (async () => {
+      if (!user?.email || !window.HNP_SUPA) return;
+      if (user.coachDeskId || user.role === 'coach' || HNP.getRole() === 'coach') {
+        try {
+          const coach = await HNP_SUPA.findCoach(user.email);
+          if (!coach) return;
+          const session = JSON.parse(localStorage.getItem('hnp-session') || '{}');
+          session.role = 'coach';
+          session.coachDeskId = coach.id;
+          localStorage.setItem('hnp-session', JSON.stringify(session));
+          HNP.setRole('coach');
+          user = HNP.currentUser();
+          paintRolePills(user);
+        } catch {
+          /* keep local session */
+        }
+      }
+    })();
     const nameEl = document.getElementById('user-name');
     const subEl = document.getElementById('user-sub');
     if (user) {

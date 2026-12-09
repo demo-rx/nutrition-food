@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>وضعیت ورزشکارها | Healthy Nutrition Plan</title>
+  <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/plan.css">
   <link rel="stylesheet" href="css/platform.css">
@@ -14,12 +14,13 @@
   <div class="app-shell">
     <header class="bmi-like">
       <a href="index.html" class="back">بازگشت</a>
-      <h1>وضعیت ورزشکارها</h1>
+      <h1>میز کار مربی</h1>
       <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <main class="pad">
-      <p class="note">مربی و ورزشکار را از فهرست انتخاب کن. اگر نام زیاد شد، همان‌جا جست‌وجو کن.</p>
-      <label class="lookup">مربی
+      <p class="note" id="desk-hint">با اکانت خودت فقط ورزشکارهای خودت را می‌بینی. نام را بنویس و از فهرست انتخاب کن.</p>
+      <p class="note" id="coach-self" hidden></p>
+      <label class="lookup" id="coach-field" hidden>مربی
         <input id="coach-lookup" type="search" placeholder="نام مربی را بنویس" autocomplete="off">
         <div id="coach-menu" class="lookup-menu" hidden></div>
       </label>
@@ -28,7 +29,7 @@
         <div id="athlete-menu" class="lookup-menu" hidden></div>
       </label>
       <div class="range-switch">
-        <button type="button" class="tab active" id="btn-day">روز</button>
+        <button type="button" class="tab active" id="btn-week">هفته</button>
         <button type="button" class="tab" id="btn-month">ماه</button>
       </div>
       <div class="card">
@@ -46,6 +47,8 @@
       <div id="list"></div>
     </main>
   </div>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
   <script>
@@ -196,6 +199,44 @@
     function token() {
       return (HNP.currentUser() || {}).token || '';
     }
+    function isStaticHost() {
+      const host = String(location.hostname || '');
+      return host.endsWith('github.io') || host.endsWith('workers.dev');
+    }
+    function paintDeskChrome(data) {
+      const athletes = data.athletes || [];
+      const coachField = document.getElementById('coach-field');
+      const coachSelf = document.getElementById('coach-self');
+      const hint = document.getElementById('desk-hint');
+      const coachInput = document.getElementById('coach-lookup');
+      const athleteInput = document.getElementById('athlete-lookup');
+      const athlete = athletes.find((item) => item.id === athleteId);
+      if (data.admin) {
+        coachField.hidden = false;
+        coachSelf.hidden = true;
+        hint.textContent = 'ادمین می‌تواند مربی را عوض کند. ورزشکار را از فهرست همان مربی انتخاب کن.';
+        const coach = (data.coaches || []).find((item) => item.id === coachId);
+        if (document.activeElement !== coachInput && coach) coachInput.value = coach.name;
+      } else {
+        coachField.hidden = true;
+        coachSelf.hidden = false;
+        coachSelf.textContent = data.coach?.name
+          ? `میز کار تو: ${data.coach.name}`
+          : 'میز کار مربی';
+        if (data.staticHost) {
+          hint.textContent = athletes.length
+            ? `${athletes.length} ورزشکار داری. نام را بنویس و گزارش هفته یا ماه را ببین.`
+            : 'میز کار مربی باز است. وضعیت وعده ورزشکارها روی گیت وقتی سرور دیتابیس وصل شود کامل می‌شود.';
+        } else {
+          hint.textContent = athletes.length
+            ? `${athletes.length} ورزشکار داری. نام را بنویس و گزارش هفته یا ماه را ببین.`
+            : 'هنوز ورزشکاری رژیم تو را نگرفته. وقتی بگیرند اینجا می‌آیند.';
+        }
+      }
+      if (document.activeElement !== athleteInput) athleteInput.value = athlete ? athlete.name : '';
+      paintCalendar();
+      paintAthletes();
+    }
     function esc(value) {
       return String(value || '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -214,6 +255,34 @@
         day: 'numeric',
       });
     }
+    function monthTitle(date) {
+      if (I18N.getLang() === 'fa') {
+        const j = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+        return `${JALALI_MONTHS[j.jm - 1]} ${toPersianDigits(j.jy)}`;
+      }
+      return date.toLocaleDateString(I18N.locale(), { month: 'long', year: 'numeric' });
+    }
+    function periodTitle() {
+      const range = visibleRange();
+      if (monthMode) return `گزارش ماه · ${monthTitle(focus)}`;
+      return `گزارش هفته · ${dayTitle(range.from)} تا ${dayTitle(range.to)}`;
+    }
+    function countSlots(days) {
+      const counts = { followed: 0, substitute: 0, missed: 0, extra: 0 };
+      (days || []).forEach((day) => {
+        (day.slots || []).forEach((slot) => {
+          if (counts[slot.status] != null) counts[slot.status] += 1;
+        });
+      });
+      return counts;
+    }
+    function countsHtml(counts) {
+      return `<div class="desk-counts">
+        <span class="tag-followed">مطابق ${toPersianDigits(counts.followed)}</span>
+        <span class="tag-substitute">عوض‌شده ${toPersianDigits(counts.substitute)}</span>
+        <span class="tag-missed">ثبت‌نشده ${toPersianDigits(counts.missed)}</span>
+      </div>`;
+    }
     function slotHtml(slot) {
       const eaten = slot.eaten.length ? slot.eaten.map(esc).join('، ') : 'چیزی ثبت نشده';
       const planned = slot.planned ? `<div>برنامه: ${esc(slot.planned)}</div>` : '';
@@ -226,21 +295,18 @@
     }
     function athleteHtml(athlete) {
       const key = HNP.dateKey(focus);
-      const day = (athlete.days || []).find((item) => item.date === key);
+      const days = athlete.days || [];
+      const periodCounts = countSlots(days);
+      const day = days.find((item) => item.date === key);
       const slots = day?.slots || [];
-      const counts = { followed: 0, substitute: 0, missed: 0 };
-      slots.forEach((slot) => {
-        if (counts[slot.status] != null) counts[slot.status] += 1;
-      });
+      const dayCounts = countSlots(day ? [day] : []);
       return `
         <article class="price-card">
           <h2>${esc(athlete.name)}</h2>
-          <p class="note">${esc(dayTitle(key))}${athlete.planTaken ? '' : ' · هنوز رژیم را نگرفته'}</p>
-          <div class="desk-counts">
-            <span class="tag-followed">مطابق ${toPersianDigits(counts.followed)}</span>
-            <span class="tag-substitute">عوض‌شده ${toPersianDigits(counts.substitute)}</span>
-            <span class="tag-missed">ثبت‌نشده ${toPersianDigits(counts.missed)}</span>
-          </div>
+          <p class="note">${esc(periodTitle())}${athlete.planTaken ? '' : ' · هنوز رژیم را نگرفته'}</p>
+          ${countsHtml(periodCounts)}
+          <h3 class="desk-day-title">${esc(dayTitle(key))}</h3>
+          ${countsHtml(dayCounts)}
           ${slots.length ? slots.map(slotHtml).join('') : '<p class="note">برای این روز چیزی در برنامه یا ثبت غذا نیست.</p>'}
         </article>`;
     }
@@ -249,15 +315,7 @@
       const jalali = I18N.getLang() === 'fa';
       document.getElementById('month-wrap').hidden = !monthMode;
       document.getElementById('week-strip').hidden = monthMode;
-      const label = document.getElementById('day-label');
-      if (monthMode && jalali) {
-        const j = gregorianToJalali(focus.getFullYear(), focus.getMonth() + 1, focus.getDate());
-        label.textContent = `${JALALI_MONTHS[j.jm - 1]} ${toPersianDigits(j.jy)}`;
-      } else if (monthMode) {
-        label.textContent = focus.toLocaleDateString(I18N.locale(), { month: 'long', year: 'numeric' });
-      } else {
-        label.textContent = '';
-      }
+      document.getElementById('day-label').textContent = monthTitle(focus);
       if (!monthMode) {
         const start = startOfWeek(focus);
         const cells = [];
@@ -335,45 +393,79 @@
         : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>';
     }
     async function load() {
-      if (!token()) {
+      const viewer = HNP.currentUser() || {};
+      const isCoach = Boolean(
+        viewer.coachDeskId
+        || viewer.role === 'coach'
+        || viewer.admin
+        || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
+      );
+      if (!HNP.isLoggedIn()) {
         location.replace('login.html?next=' + encodeURIComponent('coach-desk.html'));
         return;
       }
+      if (!isCoach) {
+        location.replace('index.html');
+        return;
+      }
+
+      if (isStaticHost() || !token()) {
+        let coachName = viewer.name || 'مربی';
+        let deskId = viewer.coachDeskId || '';
+        if (window.HNP_SUPA && viewer.email) {
+          try {
+            const found = await HNP_SUPA.findCoach(viewer.email);
+            if (found) {
+              deskId = found.id;
+              coachName = found.name || coachName;
+            }
+          } catch {
+            /* keep session desk */
+          }
+        }
+        coachId = deskId || coachId;
+        review = {
+          coach: { id: coachId, name: coachName },
+          coaches: [],
+          athletes: [],
+          admin: false,
+          staticHost: true,
+        };
+        athleteId = '';
+        showErr('');
+        paintDeskChrome(review);
+        return;
+      }
+
       const range = visibleRange();
       const params = new URLSearchParams({ from: range.from, to: range.to, date: HNP.dateKey(focus) });
-      if (coachId) params.set('coachId', coachId);
+      const isAdmin = Boolean(viewer.admin);
+      if (isAdmin && coachId) params.set('coachId', coachId);
       const res = await fetch('/api/coach/review?' + params.toString(), {
         headers: { Authorization: 'Bearer ' + token() },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showErr(data.error || 'وضعیت ورزشکارها خوانده نشد');
+        showErr(data.error || 'میز کار مربی خوانده نشد');
         return;
       }
       showErr('');
       review = data;
-      if (!coachId) coachId = data.coach?.id || '';
+      coachId = data.coach?.id || '';
       const athletes = data.athletes || [];
       if (!athletes.some((item) => item.id === athleteId)) athleteId = athletes.length === 1 ? athletes[0].id : '';
-      const coachInput = document.getElementById('coach-lookup');
-      const athleteInput = document.getElementById('athlete-lookup');
-      const coach = (data.coaches || []).find((item) => item.id === coachId);
-      const athlete = athletes.find((item) => item.id === athleteId);
-      if (document.activeElement !== coachInput && coach) coachInput.value = coach.name;
-      if (document.activeElement !== athleteInput) athleteInput.value = athlete ? athlete.name : '';
-      paintCalendar();
-      paintAthletes();
+      paintDeskChrome(data);
     }
-    document.getElementById('btn-day').addEventListener('click', () => {
+    document.getElementById('btn-week').addEventListener('click', () => {
       monthMode = false;
-      document.getElementById('btn-day').classList.add('active');
+      document.getElementById('btn-week').classList.add('active');
       document.getElementById('btn-month').classList.remove('active');
       load();
     });
     document.getElementById('btn-month').addEventListener('click', () => {
       monthMode = true;
       document.getElementById('btn-month').classList.add('active');
-      document.getElementById('btn-day').classList.remove('active');
+      document.getElementById('btn-week').classList.remove('active');
       load();
     });
     document.getElementById('prev').addEventListener('click', () => {

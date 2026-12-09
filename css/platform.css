@@ -19,6 +19,7 @@
   -webkit-overflow-scrolling: touch;
 }
 .pad label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 700; font-size: 0.9rem; }
+.pad label[hidden] { display: none !important; }
 .pad input, .pad select, .pad textarea {
   min-height: 48px; border: 2px solid var(--green-100); border-radius: 12px;
   padding: 0.4rem 0.7rem; font-family: inherit; font-size: 1rem; background: #fff;
@@ -153,6 +154,7 @@
 .tag-missed { color: #b91c1c; }
 .tag-extra { color: #1d4ed8; }
 .desk-counts { display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem; font-size: 0.82rem; font-weight: 700; }
+.desk-day-title { margin: 0.85rem 0 0.35rem; font-size: 0.95rem; }
 .price-card, .coach-card, .video-card {
   background: #fff; border: 1px solid var(--green-100); border-radius: 16px; padding: 1rem;
   display: flex; flex-direction: column; gap: 0.45rem; text-decoration: none; color: inherit;

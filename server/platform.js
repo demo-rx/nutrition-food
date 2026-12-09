@@ -517,8 +517,12 @@ function mountPlatform(app) {
     if (!ctx) return res.status(401).json({ error: 'وارد شو' });
     const allowed = coachesForViewer(ctx.user, ctx.data);
     if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const isAdmin = store.isAdmin(ctx.user);
     const requested = String(req.query.coachId || '');
-    const coach = allowed.find((item) => item.id === requested) || allowed[0];
+    // Non-admins stay locked to their own desk even if a foreign coachId is sent.
+    const coach = isAdmin
+      ? (allowed.find((item) => item.id === requested) || allowed[0])
+      : allowed[0];
     const from = parseDateKey(req.query.from);
     const to = parseDateKey(req.query.to);
     const date = parseDateKey(req.query.date) || new Date();
@@ -529,7 +533,8 @@ function mountPlatform(app) {
       .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     res.json({
       coach: { id: coach.id, name: coach.name, photo: coach.photo || '' },
-      coaches: allowed.map((item) => ({ id: item.id, name: item.name })),
+      coaches: isAdmin ? allowed.map((item) => ({ id: item.id, name: item.name })) : [],
+      admin: isAdmin,
       dates,
       athletes,
     });

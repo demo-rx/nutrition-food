@@ -82,7 +82,14 @@ const HNP = (() => {
     if (!session?.email) return null;
     if (session.token) return { ...session };
     const user = getUsers()[session.email];
-    return user ? { ...user, email: session.email, id: user.id || session.id } : null;
+    if (!user) return { ...session };
+    return {
+      ...user,
+      email: session.email,
+      id: user.id || session.id,
+      role: session.role || user.role,
+      coachDeskId: session.coachDeskId || user.coachDeskId || null,
+    };
   }
 
   function isLoggedIn() {
@@ -302,26 +309,46 @@ const HNP = (() => {
       if (!localKey) throw err;
       const users = getUsers();
       const existing = users[localKey];
+      const created = !existing;
       if (!existing) {
         users[localKey] = {
           id: `local-${localKey}`,
           name: String(name || '').trim() || localKey.split('@')[0],
           password: String(password),
           phone,
+          role,
           premium: false,
           bmi: null,
           meals: {},
           lastScan: null,
         };
-        saveUsers(users);
-        writeJson(SESSION_KEY, { id: users[localKey].id, email: localKey, phone });
-        return { created: true, user: currentUser() };
-      }
-      if (existing.password !== String(password)) {
+      } else if (existing.password !== String(password)) {
         throw new Error(typeof I18N !== 'undefined' ? I18N.t('auth.wrong') : 'Wrong password.');
       }
-      writeJson(SESSION_KEY, { id: existing.id || `local-${localKey}`, email: localKey, phone: existing.phone || phone });
-      return { created: false, user: currentUser() };
+      const record = users[localKey];
+      let coach = null;
+      if (window.HNP_SUPA && HNP_SUPA.ready()) {
+        if (created && role === 'coach') {
+          coach = await HNP_SUPA.publishCoach({ email: localKey, name: record.name });
+        } else {
+          coach = await HNP_SUPA.findCoach(localKey);
+        }
+      }
+      if (coach) {
+        record.role = 'coach';
+        record.coachDeskId = coach.id;
+        setRole('coach');
+      }
+      saveUsers(users);
+      writeJson(SESSION_KEY, {
+        id: record.id,
+        email: localKey,
+        phone: record.phone || phone || '',
+        name: record.name,
+        role: coach ? 'coach' : (record.role || role),
+        coachDeskId: coach ? coach.id : (record.coachDeskId || null),
+      });
+      return { created, user: currentUser() };
     }
   }
 

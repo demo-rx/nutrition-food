@@ -75,9 +75,28 @@
         /* fall through to static catalog */
       }
     }
-    const response = await fetch('data/coaches.json');
-    const data = await readJson(response);
-    return (data?.coaches || []).map(normalizeCoach).filter(Boolean);
+    let coaches = [];
+    try {
+      const response = await fetch('data/coaches.json');
+      const data = await readJson(response);
+      coaches = (data?.coaches || []).map(normalizeCoach).filter(Boolean);
+    } catch {
+      coaches = [];
+    }
+    if (isStaticHost() && window.HNP_SUPA) {
+      try {
+        const extra = await HNP_SUPA.listCoaches();
+        const seen = new Set(coaches.map((coach) => coach.id));
+        extra.forEach((coach) => {
+          const normalized = normalizeCoach(coach);
+          if (!normalized || seen.has(normalized.id)) return;
+          coaches.push(normalized);
+        });
+      } catch {
+        /* keep the static catalog */
+      }
+    }
+    return coaches;
   }
 
   async function listCoaches() {
@@ -126,6 +145,7 @@
   }
 
   async function saveOwnCoach(id, form) {
+    if (isStaticHost() && window.HNP_SUPA) return HNP_SUPA.saveCoach(id, form);
     const token = (window.HNP && HNP.currentUser() || {}).token;
     if (!token) return { ok: false, error: 'وارد شو' };
     try {

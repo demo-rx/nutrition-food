@@ -61,6 +61,8 @@
       <div id="videos"></div>
     </main>
   </div>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
   <script src="js/ads.js?v=2"></script>
@@ -106,7 +108,8 @@
       msg.textContent = text || '';
     }
     async function saveOwn(extra) {
-      if (!isMine || !token()) return;
+      const canSave = token() || (window.HNP_SUPA && HNP_SUPA.canEdit(id));
+      if (!isMine || !canSave) return;
       const body = extra instanceof FormData ? extra : new FormData();
       body.set('name', document.getElementById('title').textContent.trim());
       body.set('title', fieldValue('title'));
@@ -166,7 +169,11 @@
           /* keep session */
         }
       }
-      isMine = Boolean(viewer.token && deskId && deskId === c.id);
+      isMine = Boolean(
+        deskId
+        && deskId === c.id
+        && (viewer.token || (window.HNP_SUPA && HNP_SUPA.canEdit(c.id)))
+      );
       if (c.photo) {
         photo.hidden = false;
         photo.src = c.photo;

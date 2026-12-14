@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>پنل ادمین | Healthy Nutrition Plan</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/platform.css">
+  <link rel="icon" type="image/png" href="/assets/logo-mark.png">
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-shell" id="admin-root" hidden>
+    <header class="bmi-like">
+      <a href="index.html" class="back">بازگشت</a>
+      <h1>پنل ادمین</h1>
+      <span class="header-spacer" aria-hidden="true"></span>
+    </header>
+    <main class="pad">
+      <p class="note">گزارش خرابی، امتیاز، نظرات کاربران، لیست ورزشکارها و مربیان اینجاست.</p>
+      <p class="note">
+        <a href="admin.html">ممیزی رژیم</a>
+        ·
+        <a href="admin-market.html">ادمین بازار</a>
+      </p>
+      <div class="range-switch admin-tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="bugs">خرابی‌ها</button>
+        <button type="button" class="tab" data-tab="ratings">امتیازها</button>
+        <button type="button" class="tab" data-tab="reviews">نظرات</button>
+        <button type="button" class="tab" data-tab="athletes">ورزشکارها</button>
+        <button type="button" class="tab" data-tab="coaches">مربیان</button>
+      </div>
+      <p id="err" class="error-message" hidden></p>
+      <section class="price-card" data-panel="bugs">
+        <h2>گزارش خرابی</h2>
+        <div id="bugs"></div>
+      </section>
+      <section class="price-card" data-panel="ratings" hidden>
+        <h2>امتیاز برنامه</h2>
+        <p class="note" id="avg">هنوز امتیازی نیست.</p>
+        <div id="ratings"></div>
+      </section>
+      <section class="price-card" data-panel="reviews" hidden>
+        <h2>نظرات کاربران روی مربی‌ها</h2>
+        <div id="reviews"></div>
+      </section>
+      <section class="price-card" data-panel="athletes" hidden>
+        <h2>لیست ورزشکارها</h2>
+        <p class="note" id="athletes-count"></p>
+        <div id="athletes"></div>
+      </section>
+      <section class="price-card" data-panel="coaches" hidden>
+        <h2>لیست مربیان</h2>
+        <p class="note" id="coaches-count"></p>
+        <div id="coaches"></div>
+      </section>
+    </main>
+  </div>
+  <script src="js/account.js"></script>
+  <script>
+    const token = () => (HNP.currentUser() || {}).token || '';
+    function isAdminViewer() {
+      return Boolean(HNP.currentUser()?.admin);
+    }
+    function esc(value) {
+      return String(value || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+    }
+    function when(at) {
+      try { return new Date(at).toLocaleString('fa-IR'); } catch { return ''; }
+    }
+    function stars(n) {
+      const full = Math.max(0, Math.min(5, Number(n) || 0));
+      return `${'★'.repeat(full)}${'☆'.repeat(5 - full)}`;
+    }
+    function showErr(text) {
+      const err = document.getElementById('err');
+      err.hidden = !text;
+      err.textContent = text || '';
+    }
+    function showTab(name) {
+      document.querySelectorAll('.admin-tabs .tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === name);
+      });
+      document.querySelectorAll('[data-panel]').forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== name;
+      });
+    }
+    async function load() {
+      if (!HNP.isLoggedIn() || !token()) {
+        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
+        return;
+      }
+      if (!isAdminViewer()) {
+        location.replace('index.html');
+        return;
+      }
+      const res = await fetch('/api/admin/panel', {
+        headers: { Authorization: 'Bearer ' + token() },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
+        return;
+      }
+      if (res.status === 403 || !data || data.error) {
+        location.replace('index.html');
+        return;
+      }
+      if (!res.ok) {
+        showErr(data.error || 'پنل ادمین خوانده نشد');
+        return;
+      }
+      document.getElementById('admin-root').hidden = false;
+      showErr('');
+      document.getElementById('bugs').innerHTML = (data.bugs || []).map((item) => `
+        <article class="review-item">
+          <b>${esc(item.name || 'مهمان')}</b>
+          <span class="note">${esc(item.email)} — ${esc(item.page)} — ${esc(when(item.at))}</span>
+          <p>${esc(item.text)}</p>
+        </article>
+      `).join('') || '<p class="note">گزارش خرابی نیست.</p>';
+
+      const full = Math.max(0, Math.min(5, Math.round(Number(data.avg) || 0)));
+      document.getElementById('avg').textContent = data.count
+        ? `${'★'.repeat(full)}${'☆'.repeat(5 - full)}  ${data.avg} از ۵، از ${data.count} نفر`
+        : 'هنوز امتیازی نیست.';
+      document.getElementById('ratings').innerHTML = (data.ratings || []).map((item) => `
+        <article class="review-item">
+          <strong>${esc(stars(item.stars))}</strong>
+          <b>${esc(item.name)}</b>
+          <span class="note">${esc(item.email)} — ${esc(when(item.at))}</span>
+          <p>${esc(item.text) || 'بدون متن'}</p>
+        </article>
+      `).join('') || '<p class="note">امتیازی ثبت نشده.</p>';
+
+      document.getElementById('reviews').innerHTML = (data.coachReviews || []).map((item) => `
+        <article class="review-item">
+          <strong>${esc(stars(item.stars))}</strong>
+          <b>${esc(item.name)}</b>
+          <span class="note">مربی: ${esc(item.coachName)} — ${esc(when(item.at))}</span>
+          <p>${esc(item.text) || 'بدون متن'}</p>
+        </article>
+      `).join('') || '<p class="note">نظری روی مربی‌ها ثبت نشده.</p>';
+
+      document.getElementById('athletes-count').textContent = `${(data.athletes || []).length} ورزشکار`;
+      document.getElementById('athletes').innerHTML = (data.athletes || []).map((item) => `
+        <article class="review-item">
+          <b>${esc(item.name)}</b>
+          <span class="note">${esc(item.email)}${item.phone ? ' · ' + esc(item.phone) : ''}</span>
+          <p>
+            مربی: ${esc(item.coachName || '—')}
+            · رژیم: ${item.planTaken ? 'گرفته' : 'نگرفته'}
+            · اشتراک: ${item.subscribed ? 'فعال' : 'ندارد'}
+          </p>
+        </article>
+      `).join('') || '<p class="note">ورزشکاری نیست.</p>';
+
+      document.getElementById('coaches-count').textContent = `${(data.coaches || []).length} مربی`;
+      document.getElementById('coaches').innerHTML = (data.coaches || []).map((item) => `
+        <article class="review-item">
+          <b>${esc(item.name)}</b>
+          <span class="note">${esc(item.title)} · ${esc(item.email || 'بدون ایمیل حساب')}</span>
+          <p>
+            ورزشکار فعال رژیم: ${esc(String(item.athleteCount || 0))}
+            · نظر: ${esc(String(item.reviewCount || 0))}
+            · فایل: ${item.live ? 'منتشر شده' : 'منتشر نشده'}
+          </p>
+          <p class="note"><a href="coach.html?id=${encodeURIComponent(item.id)}">صفحه مربی</a></p>
+        </article>
+      `).join('') || '<p class="note">مربی‌ای نیست.</p>';
+    }
+
+    document.querySelectorAll('.admin-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => showTab(btn.dataset.tab));
+    });
+    showTab('bugs');
+    load();
+  </script>
+  <script src="js/feedback.js"></script>
+</body>
+</html>

@@ -117,6 +117,10 @@
             <span class="feat-ico" aria-hidden="true">👁</span>
             <span>میز کار مربی</span>
           </a>
+          <a href="admin-panel.html" class="feature-pill" id="pill-admin-panel" data-admin-only hidden>
+            <span class="feat-ico" aria-hidden="true">▣</span>
+            <span>پنل ادمین</span>
+          </a>
           <a href="inbox.html" class="feature-pill" id="pill-inbox" data-admin-only hidden>
             <span class="feat-ico" aria-hidden="true">✉</span>
             <span>گزارش‌ها و امتیازها</span>
@@ -209,15 +213,21 @@
     let user = HNP.currentUser();
     function paintRolePills(viewer) {
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
-        el.hidden = !viewer?.admin;
+        const show = Boolean(viewer?.admin);
+        el.hidden = !show;
+        el.style.setProperty('display', show ? '' : 'none', 'important');
       });
       const coachView = Boolean(
-        viewer?.coachDeskId
-        || viewer?.role === 'coach'
-        || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
+        !viewer?.admin
+        && (
+          viewer?.coachDeskId
+          || viewer?.role === 'coach'
+          || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
+        )
       );
       document.querySelectorAll('[data-desk-only]').forEach((el) => {
         el.hidden = !coachView;
+        el.style.setProperty('display', coachView ? '' : 'none', 'important');
       });
     }
     paintRolePills(user);

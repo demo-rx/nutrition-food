@@ -800,6 +800,73 @@ function mountPlatform(app) {
       : 0;
     res.json({ bugs, ratings, avg, count: ratings.length });
   });
+
+  app.get('/api/admin/panel', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (!store.isAdmin(ctx.user)) return res.status(403).json({ error: 'این صفحه فقط برای ادمین است' });
+    const data = ctx.data;
+    const box = data.feedback && typeof data.feedback === 'object' ? data.feedback : {};
+    const bugs = Array.isArray(box.bugs) ? box.bugs.slice().sort((a, b) => (b.at || 0) - (a.at || 0)) : [];
+    const ratings = Array.isArray(box.ratings) ? box.ratings.slice().sort((a, b) => (b.at || 0) - (a.at || 0)) : [];
+    const avg = ratings.length
+      ? Math.round((ratings.reduce((sum, item) => sum + Number(item.stars || 0), 0) / ratings.length) * 10) / 10
+      : 0;
+    const coachById = new Map((data.coaches || []).map((coach) => [coach.id, coach]));
+    const coachReviews = [];
+    (data.coaches || []).forEach((coach) => {
+      (coach.reviews || []).forEach((item) => {
+        coachReviews.push({
+          coachId: coach.id,
+          coachName: coach.name || '',
+          name: item.name || '',
+          stars: item.stars,
+          text: item.text || '',
+          at: item.at || 0,
+        });
+      });
+    });
+    coachReviews.sort((a, b) => (b.at || 0) - (a.at || 0));
+    const athletes = Object.values(data.users || {})
+      .filter((user) => user.role !== 'coach' && !store.isAdmin(user))
+      .map((user) => {
+        const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
+        const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim()
+          || user.name
+          || user.email
+          || '';
+        const coach = user.coachId ? coachById.get(user.coachId) : null;
+        return {
+          id: user.id,
+          name,
+          email: user.email || '',
+          phone: user.phone || '',
+          coachId: user.coachId || null,
+          coachName: coach?.name || '',
+          planTaken: Boolean(user.planTaken),
+          subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()),
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    const coaches = (data.coaches || []).map((coach) => ({
+      id: coach.id,
+      name: coach.name || '',
+      title: coach.title || '',
+      email: coach.accountEmail || '',
+      athleteCount: store.athleteCount(data, coach.id),
+      live: isPlanLive(coach),
+      reviewCount: Array.isArray(coach.reviews) ? coach.reviews.length : 0,
+    })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    res.json({
+      bugs,
+      ratings,
+      avg,
+      count: ratings.length,
+      coachReviews,
+      athletes,
+      coaches,
+    });
+  });
 }
 
 module.exports = { mountPlatform };

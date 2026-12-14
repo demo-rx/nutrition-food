@@ -103,6 +103,9 @@ body {
   flex-direction: column;
   background: linear-gradient(180deg, var(--green-50) 0%, var(--white) 35%, var(--green-100) 100%);
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.08);
+}
+.app-shell[hidden] {
+  display: none !important;
   position: relative;
   overflow: hidden;
 }

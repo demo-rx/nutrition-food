@@ -466,6 +466,11 @@ h1 {
   text-decoration: none;
   text-align: center;
 }
+.feature-pill[hidden],
+[data-admin-only][hidden],
+[data-desk-only][hidden] {
+  display: none !important;
+}
 
 .feat-ico {
   width: 48px;

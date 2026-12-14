@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Outfit:wght@300;400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/home.css?v=108">
-  <link rel="stylesheet" href="css/platform.css?v=108">
+  <link rel="stylesheet" href="css/home.css?v=109">
+  <link rel="stylesheet" href="css/platform.css?v=109">
 </head>
 <body data-title-key="html.title.home">
   <div class="app-shell">
@@ -196,12 +196,12 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=108"></script>
-  <script src="js/supabase.js?v=108"></script>
-  <script src="js/i18n.js?v=108"></script>
-  <script src="js/account.js?v=108"></script>
+  <script src="js/config.js?v=109"></script>
+  <script src="js/supabase.js?v=109"></script>
+  <script src="js/i18n.js?v=109"></script>
+  <script src="js/account.js?v=109"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/pwa.js?v=108"></script>
+  <script src="js/pwa.js?v=109"></script>
   <script src="js/notices.js"></script>
   <script>
     let user = HNP.currentUser();
@@ -245,7 +245,7 @@
       const until = viewer.subscriptionUntil
         ? new Date(Number(viewer.subscriptionUntil)).toLocaleDateString('fa-IR')
         : '';
-      if (until) subEl.textContent = `اشتراک فعال تا ${until}`;
+      if (until) subEl.textContent = `اشتراک تا ${until}`;
       else if (viewer.premium || viewer.admin) subEl.textContent = 'اشتراک فعال';
       else subEl.innerHTML = '<a href="subscribe.html">اشتراک ماهانه نداری</a>';
     }
@@ -308,6 +308,6 @@
         .catch(() => {});
     }
   </script>
-  <script src="js/feedback.js?v=108"></script>
+  <script src="js/feedback.js?v=109"></script>
 </body>
 </html>

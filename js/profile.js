@@ -202,7 +202,7 @@ function renderSub() {
       : new Date(Number(user.subscriptionUntil)).toLocaleDateString('fa-IR'))
     : '';
   document.getElementById('sub-title').textContent = active
-    ? (until ? `اشتراک فعال تا ${until}` : 'اشتراک فعال')
+    ? (until ? `اشتراک تا ${until}` : 'اشتراک فعال')
     : 'اشتراک نداری';
   document.getElementById('sub-detail').textContent = active
     ? (until ? '' : 'این ماه باز است')

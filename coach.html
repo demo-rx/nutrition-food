@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
-  <link rel="stylesheet" href="css/app.css?v=94">
-  <link rel="stylesheet" href="css/platform.css?v=94">
+  <link rel="stylesheet" href="css/app.css?v=95">
+  <link rel="stylesheet" href="css/platform.css?v=95">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -18,7 +18,6 @@
       <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <main class="pad">
-      <p class="own-chip" id="own-chip" hidden>صفحهٔ خودت</p>
       <div class="photo-wrap" id="photo-wrap">
         <img class="coach-photo lg" id="photo" alt="" hidden>
         <span class="coach-photo lg letter" id="photo-letter" hidden aria-hidden="true">؟</span>
@@ -33,6 +32,9 @@
       <section class="price-card" id="diet">
         <h2 id="diet-head">خرید برنامه رژیم</h2>
         <p id="diet-name"></p>
+        <label id="own-plan-price-wrap" class="own-plan-price-wrap" hidden>قیمت رژیم (تومان)
+          <input id="own-plan-price" type="text" inputmode="numeric" maxlength="12" placeholder="مثلاً ۹۹۰۰۰" autocomplete="off">
+        </label>
         <div id="diet-buy">
           <strong id="diet-price">۹۹٬۰۰۰ تومان</strong>
           <button type="button" class="btn btn-primary" id="take">خرید و دریافت رژیم</button>
@@ -91,12 +93,12 @@
       <div id="videos"></div>
     </main>
   </div>
-  <script src="js/config.js?v=94"></script>
-  <script src="js/supabase.js?v=94"></script>
+  <script src="js/config.js?v=95"></script>
+  <script src="js/supabase.js?v=95"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=94"></script>
+  <script src="js/account.js?v=95"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=94"></script>
+  <script src="js/coaches-api.js?v=95"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -225,6 +227,21 @@
     function planTableFilled(table) {
       return SLOT_ORDER.some((slot) => (table?.slots?.[slot] || []).some((item) => String(item || '').trim()));
     }
+    function parsePlanPrice(raw) {
+      const digits = String(raw || '')
+        .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+        .replace(/\D/g, '');
+      const num = Number(digits);
+      if (!Number.isFinite(num) || num < 0) return 99000;
+      return Math.min(Math.round(num), 999999999);
+    }
+    function formatPlanPrice(value) {
+      return `${parsePlanPrice(value).toLocaleString('fa-IR')} تومان`;
+    }
+    function readPlanPriceInput() {
+      const input = document.getElementById('own-plan-price');
+      return parsePlanPrice(input?.value || currentCoach?.planPrice || 99000);
+    }
     function planTableToPreviewText(table, planName) {
       const name = String(planName || document.getElementById('diet-name')?.textContent || 'رژیم مربی').trim();
       const lines = [name, ''];
@@ -307,6 +324,7 @@
       body.set('audience', fieldValue('audience'));
       body.set('bio', fieldValue('bio'));
       body.set('planName', document.getElementById('diet-name').textContent.trim());
+      body.set('planPrice', String(readPlanPriceInput()));
       body.set('videos', JSON.stringify(collectVideos()));
       const saved = await HNP_COACHES.saveOwnCoach(id, body);
       if (!saved.ok) showOwnMsg(saved.error || 'ذخیره نشد');
@@ -396,8 +414,9 @@
         letter.hidden = true;
       }
       document.getElementById('coach-shell')?.classList.toggle('own-editing', isMine);
-      document.getElementById('own-chip').hidden = !isMine;
       document.getElementById('own-photo-btn').hidden = !isMine;
+      document.getElementById('own-plan-price-wrap').hidden = !isMine;
+      document.getElementById('own-plan-price').value = String(parsePlanPrice(c.planPrice ?? 99000));
       document.getElementById('reviews').hidden = isMine;
       document.getElementById('count').hidden = isMine;
       document.getElementById('rate').hidden = isMine;
@@ -450,7 +469,9 @@
       dietHead.hidden = isMine;
       dietHead.textContent = isMine ? '' : 'خرید برنامه رژیم';
       take.hidden = !showBuy || owned || !livePlan;
+      const priceLabel = formatPlanPrice(c.planPrice ?? 99000);
       document.getElementById('diet-price').hidden = !showBuy || owned || !livePlan;
+      document.getElementById('diet-price').textContent = priceLabel;
       paintOwnPlanTools(c);
       if (!livePlan) {
         wait.hidden = isMine;
@@ -459,7 +480,7 @@
       } else {
         wait.hidden = true;
         if (showBuy && !owned) {
-          take.textContent = HNP.isPremium() ? 'دریافت فایل رژیم' : 'خرید و دریافت رژیم — ۹۹٬۰۰۰ تومان';
+          take.textContent = HNP.isPremium() ? 'دریافت فایل رژیم' : `خرید و دریافت رژیم — ${priceLabel}`;
         }
       }
       const box = document.getElementById('file-box');
@@ -726,6 +747,6 @@
       }
     });
   </script>
-  <script src="js/feedback.js?v=94"></script>
+  <script src="js/feedback.js?v=95"></script>
 </body>
 </html>

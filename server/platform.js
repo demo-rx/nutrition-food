@@ -152,6 +152,15 @@ function writeCoachPlanText(coach, text) {
   return coach.planFile;
 }
 
+function normalizePlanPrice(value) {
+  const digits = String(value ?? '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '');
+  const num = Number(digits);
+  if (!Number.isFinite(num) || num < 0) return 99000;
+  return Math.min(Math.round(num), 999999999);
+}
+
 function publicCoach(coach, data) {
   const live = isPlanLive(coach);
   return {
@@ -167,6 +176,7 @@ function publicCoach(coach, data) {
     videos: coach.videos || [],
     planName: live ? (coach.planName || '') : '',
     planFile: live ? coach.planFile : '',
+    planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
     athleteCount: store.athleteCount(data, coach.id),
     reviews: publicReviews(coach),
   };
@@ -180,6 +190,7 @@ function ownerCoach(coach, data) {
     planFile: coach.planFile || '',
     planPublished: isPlanLive(coach),
     planTable: coach.planTable || null,
+    planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
   };
 }
 
@@ -654,6 +665,9 @@ function mountPlatform(app) {
     coach.audience = text('audience', coach.audience || '', 200);
     coach.bio = text('bio', coach.bio || '', 800);
     coach.planName = text('planName', coach.planName || '', 80);
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'planPrice')) {
+      coach.planPrice = normalizePlanPrice(req.body.planPrice);
+    }
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'videos')) {
       let raw = req.body.videos;
       if (typeof raw === 'string') {

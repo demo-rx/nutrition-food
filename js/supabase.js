@@ -1,6 +1,7 @@
 (function () {
   const EDIT_KEY = 'hnp-coach-edit-keys';
   const SELECT = 'id,name,title,photo,rating,specialty,style,audience,bio,plan_file,plan_name,videos,reviews,athlete_count';
+  const SELECT_PRICE = 'id,name,title,photo,rating,specialty,style,audience,bio,plan_file,plan_name,plan_price,videos,reviews,athlete_count';
 
   function cfg() {
     return window.HNP_SUPABASE || {};
@@ -71,6 +72,7 @@
       bio: row.bio || '',
       planFile: row.plan_file || '',
       planName: row.plan_name || '',
+      planPrice: Number(row.plan_price) > 0 ? Number(row.plan_price) : 99000,
       videos: Array.isArray(row.videos) ? row.videos : [],
       reviews: Array.isArray(row.reviews) ? row.reviews : [],
       athleteCount: Number(row.athlete_count) || 0,
@@ -79,7 +81,10 @@
 
   async function listCoaches() {
     if (!ready()) return [];
-    const { response, data } = await request(`/rest/v1/coaches?select=${SELECT}`, {});
+    let { response, data } = await request(`/rest/v1/coaches?select=${SELECT_PRICE}`, {});
+    if (!response.ok) {
+      ({ response, data } = await request(`/rest/v1/coaches?select=${SELECT}`, {}));
+    }
     if (!response.ok || !Array.isArray(data)) return [];
     return data.map(fromRow).filter(Boolean);
   }
@@ -87,10 +92,16 @@
   async function findCoach(email) {
     if (!ready()) return null;
     const id = await coachIdFromEmail(email);
-    const { response, data } = await request(
-      `/rest/v1/coaches?id=eq.${encodeURIComponent(id)}&select=${SELECT}`,
+    let { response, data } = await request(
+      `/rest/v1/coaches?id=eq.${encodeURIComponent(id)}&select=${SELECT_PRICE}`,
       {}
     );
+    if (!response.ok) {
+      ({ response, data } = await request(
+        `/rest/v1/coaches?id=eq.${encodeURIComponent(id)}&select=${SELECT}`,
+        {}
+      ));
+    }
     if (!response.ok || !Array.isArray(data) || !data[0]) return null;
     return fromRow(data[0]);
   }
@@ -183,6 +194,7 @@
       audience: form.get('audience') || '',
       bio: form.get('bio') || '',
       plan_name: form.get('planName') || '',
+      plan_price: Math.max(0, Math.round(Number(String(form.get('planPrice') || '99000').replace(/\D/g, '')) || 99000)),
       videos,
     };
     const photoFile = form.get('photo');
@@ -222,7 +234,7 @@
         /* ignore bad table */
       }
     }
-    const { response, data } = await request(`/rest/v1/coaches?id=eq.${encodeURIComponent(id)}`, {
+    let { response, data } = await request(`/rest/v1/coaches?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -231,12 +243,33 @@
       },
       body: JSON.stringify(payload),
     });
+    if (!response.ok && Object.prototype.hasOwnProperty.call(payload, 'plan_price')) {
+      const { plan_price, ...withoutPrice } = payload;
+      ({ response, data } = await request(`/rest/v1/coaches?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+          'x-edit-key': editKey,
+        },
+        body: JSON.stringify(withoutPrice),
+      }));
+      if (response.ok) {
+        try {
+          const map = JSON.parse(localStorage.getItem('hnp-coach-prices') || '{}');
+          map[id] = plan_price;
+          localStorage.setItem('hnp-coach-prices', JSON.stringify(map));
+        } catch { /* ignore */ }
+      }
+    }
     if (!response.ok) {
       const message = String(data?.message || data?.error || data?.hint || '');
       return { ok: false, error: message || 'ذخیره نشد' };
     }
     const row = Array.isArray(data) ? data[0] : data;
-    return { ok: true, coach: fromRow(row) };
+    const coach = fromRow(row);
+    if (coach && payload.plan_price != null) coach.planPrice = payload.plan_price;
+    return { ok: true, coach };
   }
 
   window.HNP_SUPA = {

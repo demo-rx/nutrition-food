@@ -51,6 +51,14 @@
       owner: Boolean(coach.owner),
       planPublished: Boolean(coach.planPublished || coach.planFile),
       planTable: coach.planTable || null,
+      planPrice: (() => {
+        if (Number(coach.planPrice) > 0) return Number(coach.planPrice);
+        try {
+          const map = JSON.parse(localStorage.getItem('hnp-coach-prices') || '{}');
+          if (Number(map[coach.id]) > 0) return Number(map[coach.id]);
+        } catch { /* ignore */ }
+        return 99000;
+      })(),
     };
   }
 

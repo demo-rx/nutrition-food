@@ -10,6 +10,7 @@ create table if not exists public.coaches (
   bio text default '',
   plan_file text default '',
   plan_name text default '',
+  plan_price integer not null default 99000,
   videos jsonb not null default '[]'::jsonb,
   reviews jsonb not null default '[]'::jsonb,
   account_email text not null unique,
@@ -17,6 +18,8 @@ create table if not exists public.coaches (
   edit_key text not null,
   created_at timestamptz not null default now()
 );
+
+alter table public.coaches add column if not exists plan_price integer not null default 99000;
 
 alter table public.coaches enable row level security;
 

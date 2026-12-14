@@ -202,17 +202,29 @@
   flex-direction: column;
   gap: 0.45rem;
 }
-.own-chip {
-  margin: 0 auto;
-  font-size: 0.78rem;
+.own-pen-slot[hidden], .own-pen-fab[hidden], #own-plan-pick[hidden],
+#own-photo-btn[hidden], #own-plan-tools[hidden], #own-plan-file-mode[hidden],
+#own-plan-table-mode[hidden], #own-plan-publish[hidden], #own-plan-unpublish[hidden],
+#photo-letter[hidden], #own-plan-price-wrap[hidden] {
+  display: none !important;
+}
+.own-plan-price-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: #166534;
 }
-.own-chip[hidden], .own-pen-slot[hidden], .own-pen-fab[hidden], #own-plan-pick[hidden],
-#own-photo-btn[hidden], #own-plan-tools[hidden], #own-plan-file-mode[hidden],
-#own-plan-table-mode[hidden], #own-plan-publish[hidden], #own-plan-unpublish[hidden],
-#photo-letter[hidden] {
-  display: none !important;
+.own-plan-price-wrap input {
+  min-height: 44px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 0.4rem 0.7rem;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  background: #fff;
 }
 #own-photo-btn {
   display: block;
@@ -232,10 +244,6 @@
   gap: 0.4rem;
   padding: 0 0.85rem 1rem;
 }
-.app-shell.own-editing .own-chip {
-  margin: 0 auto;
-  font-size: 0.72rem;
-}
 .app-shell.own-editing .photo-wrap {
   width: 72px;
 }
@@ -251,8 +259,7 @@
   font-size: 0.85rem;
 }
 .app-shell.own-editing .photo-wrap,
-.app-shell.own-editing #own-photo-btn,
-.app-shell.own-editing .own-chip {
+.app-shell.own-editing #own-photo-btn {
   order: 1;
 }
 .app-shell.own-editing #about {

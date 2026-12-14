@@ -359,13 +359,16 @@ const HNP = (() => {
         setRole('coach');
       }
       const asAdmin = isAdminEmail(localKey);
+      const adminName = String(window.HNP_ADMIN_NAME || '').trim();
+      const adminSubUntil = Date.UTC(2026, 10, 27, 8, 30, 0);
       if (asAdmin) {
         record.admin = true;
         record.role = record.role === 'coach' ? 'coach' : (record.role || 'athlete');
-        if (!String(record.name || '').trim() || record.name === localKey.split('@')[0]) {
-          record.name = String(window.HNP_ADMIN_NAME || '').trim() || record.name;
-        }
-        if (!record.premium && !record.subscriptionUntil) {
+        if (adminName) record.name = adminName;
+        if (!record.subscriptionUntil) {
+          record.subscriptionUntil = adminSubUntil;
+          record.premium = true;
+        } else if (!record.premium) {
           record.premium = true;
         }
       }
@@ -375,7 +378,7 @@ const HNP = (() => {
         email: localKey,
         phone: record.phone || phone || '',
         name: asAdmin
-          ? (String(record.name || '').trim() || String(window.HNP_ADMIN_NAME || '').trim() || localKey)
+          ? (adminName || String(record.name || '').trim() || localKey)
           : record.name,
         role: coach ? 'coach' : (record.role || role),
         admin: asAdmin,

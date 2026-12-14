@@ -202,15 +202,16 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=89"></script>
-  <script src="js/supabase.js?v=89"></script>
+  <script src="js/config.js?v=90"></script>
+  <script src="js/supabase.js?v=90"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=89"></script>
+  <script src="js/account.js?v=90"></script>
   <script src="js/ads.js?v=2"></script>
   <script src="js/pwa.js"></script>
   <script src="js/notices.js"></script>
   <script>
     let user = HNP.currentUser();
+    const ADMIN_SUB_UNTIL = Date.UTC(2026, 10, 27, 8, 30, 0);
     function isStaticHost() {
       const host = String(location.hostname || '');
       return host.endsWith('github.io') || host.endsWith('workers.dev');
@@ -260,13 +261,18 @@
       if (!session?.email) return;
       const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
       if (!adminEmail || String(session.email).trim().toLowerCase() !== adminEmail) return;
+      const adminName = String(window.HNP_ADMIN_NAME || '').trim();
       let changed = false;
       if (!session.admin) { session.admin = true; changed = true; }
-      if (!session.name || session.name === session.email.split('@')[0]) {
-        session.name = String(window.HNP_ADMIN_NAME || '').trim() || session.name;
+      if (adminName && session.name !== adminName) {
+        session.name = adminName;
         changed = true;
       }
-      if (!session.premium && !session.subscriptionUntil) {
+      if (!session.subscriptionUntil) {
+        session.subscriptionUntil = ADMIN_SUB_UNTIL;
+        session.premium = true;
+        changed = true;
+      } else if (!session.premium) {
         session.premium = true;
         changed = true;
       }
@@ -309,6 +315,6 @@
         .catch(() => {});
     }
   </script>
-  <script src="js/feedback.js"></script>
+  <script src="js/feedback.js?v=90"></script>
 </body>
 </html>

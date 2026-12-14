@@ -31,42 +31,35 @@
 
 .pf-identity {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.55rem;
   min-width: 0;
+  text-align: center;
 }
 
 .pf-logo {
   display: block;
-  width: min(168px, 46vw);
-  height: auto;
-  margin: 0 auto 0.35rem;
-  object-fit: contain;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ecfdf5;
+  box-shadow: 0 10px 24px rgba(22, 163, 74, 0.25);
+  flex-shrink: 0;
 }
 
 .pf-id-text {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
 }
 
 .pf-id-text h2,
 .pf-id-text p {
   margin: 0;
-}
-
-.pf-avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: linear-gradient(160deg, #4ade80, #15803d);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  font-weight: 800;
-  box-shadow: 0 10px 24px rgba(22, 163, 74, 0.25);
-  margin: 0;
-  flex-shrink: 0;
 }
 
 .pf-head h2 { font-size: 1.35rem; color: var(--green-900); }

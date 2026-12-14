@@ -188,11 +188,8 @@ function ageFromBirth(iso) {
 function renderHero() {
   const first = document.getElementById('firstName').value.trim();
   const last = document.getElementById('lastName').value.trim();
-  const sport = document.getElementById('sport').value.trim();
   const age = ageFromBirth(document.getElementById('birthDate').value);
-  document.getElementById('avatar').textContent = initials(first, last);
-  document.getElementById('hero-name').textContent = [first, last].filter(Boolean).join(' ') || 'ورزشکار';
-  document.getElementById('hero-sub').textContent = sport || 'رشته‌ات را پایین بنویس';
+  document.getElementById('hero-name').textContent = [first, last].filter(Boolean).join(' ') || 'کاربر';
   document.getElementById('stat-age').textContent = age || '—';
 }
 
@@ -403,7 +400,7 @@ if (!HNP.isLoggedIn()) {
   document.addEventListener('i18n:change', syncDateButtons);
   fill(HNP.getProfile(), HNP.currentUser());
   syncDateButtons();
-  ['firstName', 'lastName', 'sport', 'birthDate'].forEach((id) => document.getElementById(id).addEventListener('input', renderHero));
+  ['firstName', 'lastName', 'birthDate'].forEach((id) => document.getElementById(id).addEventListener('input', renderHero));
   ['heightCm', 'weightKg'].forEach((id) => document.getElementById(id).addEventListener('input', () => { renderBmi(); renderChart(); }));
   ['startWeight', 'targetWeight'].forEach((id) => document.getElementById(id).addEventListener('input', renderChart));
 

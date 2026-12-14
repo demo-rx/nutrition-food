@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Outfit:wght@300;400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/home.css?v=100">
-  <link rel="stylesheet" href="css/platform.css?v=100">
+  <link rel="stylesheet" href="css/home.css?v=101">
+  <link rel="stylesheet" href="css/platform.css?v=101">
 </head>
 <body data-title-key="html.title.home">
   <div class="app-shell">
@@ -205,12 +205,12 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=100"></script>
-  <script src="js/supabase.js?v=100"></script>
-  <script src="js/i18n.js?v=100"></script>
-  <script src="js/account.js?v=100"></script>
+  <script src="js/config.js?v=101"></script>
+  <script src="js/supabase.js?v=101"></script>
+  <script src="js/i18n.js?v=101"></script>
+  <script src="js/account.js?v=101"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/pwa.js?v=100"></script>
+  <script src="js/pwa.js?v=101"></script>
   <script src="js/notices.js"></script>
   <script>
     let user = HNP.currentUser();
@@ -219,20 +219,22 @@
       const host = String(location.hostname || '');
       return host.endsWith('github.io') || host.endsWith('workers.dev');
     }
+    function isCoachDeskUser(viewer) {
+      if (!viewer || viewer.admin) return false;
+      const role = String(viewer.role || '').trim().toLowerCase();
+      if (role === 'athlete') {
+        if (typeof HNP.setRole === 'function') HNP.setRole('athlete');
+        return false;
+      }
+      return role === 'coach' || Boolean(viewer.coachDeskId);
+    }
     function paintRolePills(viewer) {
       const admin = Boolean(viewer?.admin);
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.hidden = !admin;
         el.style.setProperty('display', admin ? '' : 'none', 'important');
       });
-      const coachView = Boolean(
-        !admin
-        && (
-          viewer?.coachDeskId
-          || viewer?.role === 'coach'
-          || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
-        )
-      );
+      const coachView = isCoachDeskUser(viewer);
       document.querySelectorAll('[data-desk-only]').forEach((el) => {
         el.hidden = !coachView;
         el.style.setProperty('display', coachView ? '' : 'none', 'important');
@@ -315,6 +317,6 @@
         .catch(() => {});
     }
   </script>
-  <script src="js/feedback.js?v=100"></script>
+  <script src="js/feedback.js?v=101"></script>
 </body>
 </html>

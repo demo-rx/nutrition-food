@@ -404,17 +404,18 @@
     }
     async function load() {
       const viewer = HNP.currentUser() || {};
+      const role = String(viewer.role || '').trim().toLowerCase();
+      if (role === 'athlete' && typeof HNP.setRole === 'function') HNP.setRole('athlete');
       const isCoach = Boolean(
-        viewer.coachDeskId
-        || viewer.role === 'coach'
-        || viewer.admin
-        || (typeof HNP.getRole === 'function' && HNP.getRole() === 'coach')
+        viewer.admin
+        || role === 'coach'
+        || (viewer.coachDeskId && role !== 'athlete')
       );
       if (!HNP.isLoggedIn()) {
         location.replace('login.html?next=' + encodeURIComponent('coach-desk.html'));
         return;
       }
-      if (!isCoach) {
+      if (!isCoach || role === 'athlete') {
         location.replace('index.html');
         return;
       }

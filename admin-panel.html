@@ -56,9 +56,14 @@
       </section>
     </main>
   </div>
+  <script src="js/config.js"></script>
   <script src="js/account.js"></script>
   <script>
     const token = () => (HNP.currentUser() || {}).token || '';
+    function isStaticHost() {
+      const host = String(location.hostname || '');
+      return host.endsWith('github.io') || host.endsWith('workers.dev');
+    }
     function isAdminViewer() {
       return Boolean(HNP.currentUser()?.admin);
     }
@@ -87,13 +92,31 @@
         panel.hidden = panel.dataset.panel !== name;
       });
     }
+    function paintEmpty(data) {
+      document.getElementById('bugs').innerHTML = '<p class="note">گزارش خرابی نیست.</p>';
+      document.getElementById('avg').textContent = 'هنوز امتیازی نیست.';
+      document.getElementById('ratings').innerHTML = '<p class="note">امتیازی ثبت نشده.</p>';
+      document.getElementById('reviews').innerHTML = '<p class="note">نظری روی مربی‌ها ثبت نشده.</p>';
+      document.getElementById('athletes-count').textContent = '۰ ورزشکار';
+      document.getElementById('athletes').innerHTML = '<p class="note">ورزشکاری نیست.</p>';
+      document.getElementById('coaches-count').textContent = '۰ مربی';
+      document.getElementById('coaches').innerHTML = '<p class="note">مربی‌ای نیست.</p>';
+      if (data?.staticHost) {
+        showErr('روی گیت لیست زنده نیست؛ داده کامل روی لوکال با سرور دیده می‌شود.');
+      }
+    }
     async function load() {
-      if (!HNP.isLoggedIn() || !token()) {
+      if (!HNP.isLoggedIn()) {
         location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
         return;
       }
       if (!isAdminViewer()) {
         location.replace('index.html');
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        document.getElementById('admin-root').hidden = false;
+        paintEmpty({ staticHost: true });
         return;
       }
       const res = await fetch('/api/admin/panel', {
@@ -104,11 +127,12 @@
         location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
         return;
       }
-      if (res.status === 403 || !data || data.error) {
+      if (res.status === 403) {
         location.replace('index.html');
         return;
       }
       if (!res.ok) {
+        document.getElementById('admin-root').hidden = false;
         showErr(data.error || 'پنل ادمین خوانده نشد');
         return;
       }

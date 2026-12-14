@@ -8,8 +8,5 @@ window.HNP_SUPABASE = window.HNP_SUPABASE || {
   key: 'sb_publishable_q6ni6OYpCK-ejhBFCIaL1Q_RFNDDr2n',
 };
 
-/* Public Supabase key for the test coach list. Not a secret key. */
-window.HNP_SUPABASE = window.HNP_SUPABASE || {
-  url: 'https://gsxfhgbkpagfknpbncdj.supabase.co',
-  key: 'sb_publishable_q6ni6OYpCK-ejhBFCIaL1Q_RFNDDr2n',
-};
+/* Client-side admin email for GitHub Pages demo. Server still uses ADMIN_EMAIL. */
+window.HNP_ADMIN_EMAIL = window.HNP_ADMIN_EMAIL || 'roxanasa99@gmail.com';

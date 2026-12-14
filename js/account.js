@@ -77,17 +77,24 @@ const HNP = (() => {
     return readJsonRaw(SESSION_KEY, null);
   }
 
+  function isAdminEmail(email) {
+    const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
+    return Boolean(adminEmail) && normalizeEmail(email) === adminEmail;
+  }
+
   function currentUser() {
     const session = getSession();
     if (!session?.email) return null;
-    if (session.token) return { ...session };
+    const admin = Boolean(session.admin || isAdminEmail(session.email));
+    if (session.token) return { ...session, admin };
     const user = getUsers()[session.email];
-    if (!user) return { ...session };
+    if (!user) return { ...session, admin };
     return {
       ...user,
       email: session.email,
       id: user.id || session.id,
       role: session.role || user.role,
+      admin,
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
     };
   }
@@ -339,6 +346,11 @@ const HNP = (() => {
         record.coachDeskId = coach.id;
         setRole('coach');
       }
+      const asAdmin = isAdminEmail(localKey);
+      if (asAdmin) {
+        record.admin = true;
+        record.role = record.role === 'coach' ? 'coach' : (record.role || 'athlete');
+      }
       saveUsers(users);
       writeJson(SESSION_KEY, {
         id: record.id,
@@ -346,6 +358,7 @@ const HNP = (() => {
         phone: record.phone || phone || '',
         name: record.name,
         role: coach ? 'coach' : (record.role || role),
+        admin: asAdmin,
         coachDeskId: coach ? coach.id : (record.coachDeskId || null),
       });
       return { created, user: currentUser() };

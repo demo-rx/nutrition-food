@@ -230,9 +230,22 @@
         el.style.setProperty('display', coachView ? '' : 'none', 'important');
       });
     }
+    function ensureAdminSession() {
+      const session = JSON.parse(localStorage.getItem('hnp-session') || 'null');
+      if (!session?.email) return;
+      const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
+      if (!adminEmail || String(session.email).trim().toLowerCase() !== adminEmail) return;
+      if (session.admin) return;
+      session.admin = true;
+      localStorage.setItem('hnp-session', JSON.stringify(session));
+      user = HNP.currentUser();
+      paintRolePills(user);
+    }
     paintRolePills(user);
+    ensureAdminSession();
     (async () => {
       if (!user?.email || !window.HNP_SUPA) return;
+      if (user.admin) return;
       if (user.coachDeskId || user.role === 'coach' || HNP.getRole() === 'coach') {
         try {
           const coach = await HNP_SUPA.findCoach(user.email);

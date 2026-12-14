@@ -11,11 +11,42 @@
   font-weight: 800;
 }
 
-.pf-back {
-  color: var(--green-700);
+.pf-home {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   text-decoration: none;
-  font-weight: 700;
-  min-width: 64px;
+  color: var(--green-700);
+  background: var(--green-50, #f0fdf4);
+  flex-shrink: 0;
+}
+
+.pf-home svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.pf-logout {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--green-700);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.pf-logout svg {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 
 .pf-spacer { width: 64px; }

@@ -492,9 +492,11 @@ if (!HNP.isLoggedIn()) {
     }
   });
 
-  document.getElementById('out').addEventListener('click', async () => {
+  async function doLogout() {
     stopPlaying();
     await HNP.logout();
     location.href = 'index.html';
-  });
+  }
+  document.getElementById('out')?.addEventListener('click', doLogout);
+  document.getElementById('out-top')?.addEventListener('click', doLogout);
 }

@@ -56,8 +56,9 @@
       </section>
     </main>
   </div>
-  <script src="js/config.js?v=90"></script>
-  <script src="js/account.js?v=90"></script>
+  <script src="js/config.js?v=92"></script>
+  <script src="js/supabase.js?v=92"></script>
+  <script src="js/account.js?v=92"></script>
   <script>
     const token = () => (HNP.currentUser() || {}).token || '';
     function isStaticHost() {
@@ -65,7 +66,10 @@
       return host.endsWith('github.io') || host.endsWith('workers.dev');
     }
     function isAdminViewer() {
-      return Boolean(HNP.currentUser()?.admin);
+      const user = HNP.currentUser();
+      if (user?.admin) return true;
+      const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
+      return Boolean(adminEmail && user?.email && String(user.email).trim().toLowerCase() === adminEmail);
     }
     function esc(value) {
       return String(value || '').replace(/[&<>"']/g, (ch) => ({
@@ -92,52 +96,22 @@
         panel.hidden = panel.dataset.panel !== name;
       });
     }
-    function paintEmpty(data) {
-      document.getElementById('bugs').innerHTML = '<p class="note">گزارش خرابی نیست.</p>';
-      document.getElementById('avg').textContent = 'هنوز امتیازی نیست.';
-      document.getElementById('ratings').innerHTML = '<p class="note">امتیازی ثبت نشده.</p>';
-      document.getElementById('reviews').innerHTML = '<p class="note">نظری روی مربی‌ها ثبت نشده.</p>';
-      document.getElementById('athletes-count').textContent = '۰ ورزشکار';
-      document.getElementById('athletes').innerHTML = '<p class="note">ورزشکاری نیست.</p>';
-      document.getElementById('coaches-count').textContent = '۰ مربی';
-      document.getElementById('coaches').innerHTML = '<p class="note">مربی‌ای نیست.</p>';
-      if (data?.staticHost) {
-        showErr('روی گیت لیست زنده نیست؛ داده کامل روی لوکال با سرور دیده می‌شود.');
+    function readLocalFeedback() {
+      try {
+        return JSON.parse(localStorage.getItem('hnp-page-feedback') || 'null') || { bugs: [], ratings: [] };
+      } catch {
+        return { bugs: [], ratings: [] };
       }
     }
-    async function load() {
-      if (!HNP.isLoggedIn()) {
-        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
-        return;
-      }
-      if (!isAdminViewer()) {
-        location.replace('index.html');
-        return;
-      }
-      if (isStaticHost() || !token()) {
-        document.getElementById('admin-root').hidden = false;
-        paintEmpty({ staticHost: true });
-        return;
-      }
-      const res = await fetch('/api/admin/panel', {
-        headers: { Authorization: 'Bearer ' + token() },
+    function mergeByKey(base, extra, keyFn) {
+      const map = new Map();
+      [...(base || []), ...(extra || [])].forEach((item) => {
+        map.set(keyFn(item), item);
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
-        return;
-      }
-      if (res.status === 403) {
-        location.replace('index.html');
-        return;
-      }
-      if (!res.ok) {
-        document.getElementById('admin-root').hidden = false;
-        showErr(data.error || 'پنل ادمین خوانده نشد');
-        return;
-      }
+      return [...map.values()];
+    }
+    function paintPanel(data) {
       document.getElementById('admin-root').hidden = false;
-      showErr('');
       document.getElementById('bugs').innerHTML = (data.bugs || []).map((item) => `
         <article class="review-item">
           <b>${esc(item.name || 'مهمان')}</b>
@@ -195,6 +169,104 @@
         </article>
       `).join('') || '<p class="note">مربی‌ای نیست.</p>';
     }
+    async function loadStaticPanel() {
+      let data = {
+        bugs: [],
+        ratings: [],
+        avg: 0,
+        count: 0,
+        coachReviews: [],
+        athletes: [],
+        coaches: [],
+      };
+      try {
+        const res = await fetch('data/admin-panel.json?v=92');
+        const json = await res.json();
+        if (res.ok && json && typeof json === 'object') data = { ...data, ...json };
+      } catch {
+        /* keep empty base */
+      }
+      const local = readLocalFeedback();
+      data.bugs = mergeByKey(data.bugs, local.bugs, (item) => `${item.at}|${item.email}|${item.text}`)
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
+      data.ratings = mergeByKey(data.ratings, local.ratings, (item) => `${item.email || item.at}|${item.stars}`)
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
+      data.count = data.ratings.length;
+      data.avg = data.count
+        ? Math.round((data.ratings.reduce((sum, item) => sum + Number(item.stars || 0), 0) / data.count) * 10) / 10
+        : 0;
+
+      if (window.HNP_SUPA && HNP_SUPA.ready()) {
+        try {
+          const live = await HNP_SUPA.listCoaches();
+          if (live.length) {
+            const mapped = live.map((coach) => ({
+              id: coach.id,
+              name: coach.name || '',
+              title: coach.title || '',
+              email: coach.accountEmail || '',
+              athleteCount: Number(coach.athleteCount || 0),
+              live: Boolean(coach.planFile),
+              reviewCount: Array.isArray(coach.reviews) ? coach.reviews.length : 0,
+            }));
+            data.coaches = mergeByKey(data.coaches, mapped, (item) => item.id)
+              .sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa'));
+            const reviews = [];
+            live.forEach((coach) => {
+              (coach.reviews || []).forEach((item) => {
+                reviews.push({
+                  coachId: coach.id,
+                  coachName: coach.name || '',
+                  name: item.name || '',
+                  stars: item.stars,
+                  text: item.text || '',
+                  at: item.at || 0,
+                });
+              });
+            });
+            data.coachReviews = mergeByKey(data.coachReviews, reviews, (item) => `${item.coachId}|${item.at}|${item.name}`)
+              .sort((a, b) => (b.at || 0) - (a.at || 0));
+          }
+        } catch {
+          /* keep static coaches */
+        }
+      }
+      paintPanel(data);
+      showErr('روی گیت از اسنپ‌شات و مربی‌های آنلاین پر می‌شود؛ ثبت زندهٔ همهٔ کاربران فقط روی لوکال با سرور است.');
+    }
+    async function load() {
+      if (!HNP.isLoggedIn()) {
+        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
+        return;
+      }
+      if (!isAdminViewer()) {
+        location.replace('index.html');
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        await loadStaticPanel();
+        return;
+      }
+      const res = await fetch('/api/admin/panel', {
+        headers: { Authorization: 'Bearer ' + token() },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        location.replace('login.html?next=' + encodeURIComponent('admin-panel.html'));
+        return;
+      }
+      if (res.status === 403) {
+        location.replace('index.html');
+        return;
+      }
+      if (!res.ok) {
+        document.getElementById('admin-root').hidden = false;
+        showErr(data.error || 'پنل ادمین خوانده نشد');
+        return;
+      }
+      showErr('');
+      paintPanel(data);
+    }
 
     document.querySelectorAll('.admin-tabs .tab').forEach((btn) => {
       btn.addEventListener('click', () => showTab(btn.dataset.tab));
@@ -202,6 +274,6 @@
     showTab('bugs');
     load();
   </script>
-  <script src="js/feedback.js?v=90"></script>
+  <script src="js/feedback.js?v=92"></script>
 </body>
 </html>

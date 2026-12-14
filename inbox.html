@@ -29,9 +29,20 @@
       </section>
     </main>
   </div>
-  <script src="js/account.js"></script>
+  <script src="js/config.js?v=92"></script>
+  <script src="js/account.js?v=92"></script>
   <script>
     const token = () => (HNP.currentUser() || {}).token || '';
+    function isStaticHost() {
+      const host = String(location.hostname || '');
+      return host.endsWith('github.io') || host.endsWith('workers.dev');
+    }
+    function isAdminViewer() {
+      const user = HNP.currentUser();
+      if (user?.admin) return true;
+      const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
+      return Boolean(adminEmail && user?.email && String(user.email).trim().toLowerCase() === adminEmail);
+    }
     function esc(value) {
       return String(value || '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -41,19 +52,7 @@
       try { return new Date(at).toLocaleString('fa-IR'); } catch { return ''; }
     }
     function stars(n) { return '★★★★★'.slice(0, Number(n) || 0); }
-    async function load() {
-      const err = document.getElementById('err');
-      const res = await fetch('/api/admin/feedback', { headers: { Authorization: 'Bearer ' + token() } });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        location.href = 'login.html?next=' + encodeURIComponent('inbox.html');
-        return;
-      }
-      if (!res.ok) {
-        err.hidden = false;
-        err.textContent = data.error || 'دیده نشد';
-        return;
-      }
+    function paint(data) {
       const avg = document.getElementById('avg');
       const full = Math.max(0, Math.min(5, Math.round(Number(data.avg) || 0)));
       const marks = `${'★'.repeat(full)}${'☆'.repeat(5 - full)}`;
@@ -76,8 +75,53 @@
         </article>
       `).join('') || '<p class="note">گزارش خطایی نیست.</p>';
     }
-    if (!token()) location.href = 'login.html?next=' + encodeURIComponent('inbox.html');
-    else load();
+    async function loadStatic() {
+      let data = { bugs: [], ratings: [], avg: 0, count: 0 };
+      try {
+        const res = await fetch('data/admin-panel.json?v=92');
+        const json = await res.json();
+        if (res.ok) data = { ...data, ...json };
+      } catch { /* ignore */ }
+      try {
+        const local = JSON.parse(localStorage.getItem('hnp-page-feedback') || 'null') || {};
+        data.bugs = [...(local.bugs || []), ...(data.bugs || [])];
+        data.ratings = [...(local.ratings || []), ...(data.ratings || [])];
+      } catch { /* ignore */ }
+      data.count = (data.ratings || []).length;
+      data.avg = data.count
+        ? Math.round((data.ratings.reduce((sum, item) => sum + Number(item.stars || 0), 0) / data.count) * 10) / 10
+        : 0;
+      paint(data);
+      const err = document.getElementById('err');
+      err.hidden = false;
+      err.textContent = 'روی گیت اسنپ‌شات و بازخورد همین مرورگر دیده می‌شود.';
+    }
+    async function load() {
+      if (!HNP.isLoggedIn() || !isAdminViewer()) {
+        location.href = 'login.html?next=' + encodeURIComponent('inbox.html');
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        await loadStatic();
+        return;
+      }
+      const err = document.getElementById('err');
+      const res = await fetch('/api/admin/feedback', { headers: { Authorization: 'Bearer ' + token() } });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        location.href = 'login.html?next=' + encodeURIComponent('inbox.html');
+        return;
+      }
+      if (!res.ok) {
+        err.hidden = false;
+        err.textContent = data.error || 'دیده نشد';
+        return;
+      }
+      err.hidden = true;
+      paint(data);
+    }
+    load();
   </script>
+  <script src="js/feedback.js?v=92"></script>
 </body>
 </html>

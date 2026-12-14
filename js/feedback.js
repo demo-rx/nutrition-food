@@ -208,6 +208,39 @@
     const headers = { 'Content-Type': 'application/json' };
     if (user?.token) headers.Authorization = 'Bearer ' + user.token;
     const text = form.querySelector('textarea').value;
+    const host = String(location.hostname || '');
+    const staticHost = host.endsWith('github.io') || host.endsWith('workers.dev');
+    function saveLocalFeedback(entryKind) {
+      let box = { bugs: [], ratings: [] };
+      try { box = JSON.parse(localStorage.getItem('hnp-page-feedback') || 'null') || box; } catch { /* keep */ }
+      if (!Array.isArray(box.bugs)) box.bugs = [];
+      if (!Array.isArray(box.ratings)) box.ratings = [];
+      const entry = {
+        name: user?.name || user?.email || 'مهمان',
+        email: user?.email || '',
+        page: location.pathname + location.search,
+        text: String(text || '').trim(),
+        stars: entryKind === 'rate' ? stars : undefined,
+        at: Date.now(),
+      };
+      if (entryKind === 'bug') box.bugs.unshift(entry);
+      else {
+        const mine = box.ratings.findIndex((item) => item.email && item.email === entry.email);
+        if (mine >= 0) box.ratings[mine] = entry;
+        else box.ratings.unshift(entry);
+      }
+      box.bugs = box.bugs.slice(0, 100);
+      box.ratings = box.ratings.slice(0, 100);
+      localStorage.setItem('hnp-page-feedback', JSON.stringify(box));
+      if (entryKind === 'rate') {
+        const count = box.ratings.length;
+        const avg = count
+          ? Math.round((box.ratings.reduce((sum, item) => sum + Number(item.stars || 0), 0) / count) * 10) / 10
+          : 0;
+        return { avg, count };
+      }
+      return {};
+    }
     try {
       const res = await fetch(kind === 'ask' ? '/api/ask' : '/api/feedback', {
         method: 'POST',
@@ -226,6 +259,15 @@
       if (kind === 'rate') paintHomeRate(data);
       if (kind !== 'ask') form.querySelector('textarea').value = '';
     } catch (err) {
+      if (staticHost && (kind === 'bug' || kind === 'rate')) {
+        const summary = saveLocalFeedback(kind);
+        msg.className = 'hnp-fb-msg';
+        msg.textContent = kind === 'rate' ? 'امتیاز ثبت شد. نظرت در بخش نظرات است.' : 'گزارش خطا ثبت شد.';
+        msg.hidden = false;
+        if (kind === 'rate') paintHomeRate(summary);
+        form.querySelector('textarea').value = '';
+        return;
+      }
       msg.className = 'hnp-fb-msg bad';
       msg.textContent = err.message || 'ثبت نشد';
       msg.hidden = false;

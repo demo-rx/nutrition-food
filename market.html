@@ -26,14 +26,16 @@
           <a class="btn btn-primary" id="btn-sell" href="market-sell.html" hidden>فروش دستور پخت</a>
         </div>
       </section>
-      <div class="market-tabs" role="tablist" hidden>
+      <div class="market-tabs" id="market-tabs" role="tablist" hidden>
         <a href="#recipes" data-kind="recipes">دستور پخت</a>
+        <a href="#doctors" data-kind="doctors" data-admin-only hidden>دکتر تغذیه</a>
+        <a href="#restaurants" data-kind="restaurants" data-admin-only hidden>رستوران سلامت</a>
       </div>
       <div id="list"></div>
     </main>
   </div>
-  <script src="js/config.js"></script>
-  <script src="js/account.js"></script>
+  <script src="js/config.js?v=91"></script>
+  <script src="js/account.js?v=91"></script>
   <script src="js/ads.js?v=2"></script>
   <script>
     const COPY = {
@@ -43,6 +45,7 @@
         text: 'پزشک تغذیه را ببین و برای نوبت تماس بگیر.',
         buy: 'رزرو مشاوره',
         image: 'assets/market/doctor.jpg',
+        adminOnly: true,
       },
       recipes: {
         title: 'دستور پخت سالم',
@@ -57,12 +60,31 @@
         text: 'رستوران‌های کم‌کالری و رژیم را پیدا کن.',
         buy: 'تماس با رستوران',
         image: 'assets/market/restaurant.jpg',
+        adminOnly: true,
       },
     };
 
+    function isAdminViewer() {
+      const user = typeof HNP !== 'undefined' && HNP.currentUser ? HNP.currentUser() : null;
+      if (user?.admin) return true;
+      const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
+      return Boolean(adminEmail && user?.email && String(user.email).trim().toLowerCase() === adminEmail);
+    }
+
+    function paintAdminTabs(admin) {
+      document.querySelectorAll('[data-admin-only]').forEach((el) => {
+        el.hidden = !admin;
+        el.style.setProperty('display', admin ? '' : 'none', 'important');
+      });
+      const tabs = document.getElementById('market-tabs');
+      if (tabs) tabs.hidden = !admin;
+    }
+
     function kindFromHash() {
       const raw = (location.hash || '#recipes').slice(1);
-      if (raw === 'doctors' || raw === 'restaurants') {
+      const admin = isAdminViewer();
+      paintAdminTabs(admin);
+      if ((raw === 'doctors' || raw === 'restaurants') && !admin) {
         location.replace('index.html');
         return 'recipes';
       }
@@ -100,6 +122,7 @@
     async function loadList() {
       const kind = kindFromHash();
       const copy = COPY[kind];
+      if (!copy) return;
       document.getElementById('page-title').textContent = copy.title;
       document.getElementById('banner-kicker').textContent = copy.kicker;
       document.getElementById('banner-title').textContent = copy.title;
@@ -156,8 +179,9 @@
     }
 
     window.addEventListener('hashchange', loadList);
+    paintAdminTabs(isAdminViewer());
     loadList();
   </script>
-  <script src="js/feedback.js"></script>
+  <script src="js/feedback.js?v=91"></script>
 </body>
 </html>

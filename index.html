@@ -151,15 +151,6 @@
             <span class="feat-ico" aria-hidden="true">🍽</span>
             <span>رستوران سلامت</span>
           </a>
-          <a href="login.html" class="feature-pill" id="pill-login">
-            <span class="feat-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/>
-                <path d="M5 20c1.2-3.5 3.6-5 7-5s5.8 1.5 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-              </svg>
-            </span>
-            <span>ورود / حساب من</span>
-          </a>
           <a href="subscribe.html" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -196,17 +187,21 @@
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       <span data-i18n="nav.home">خانه</span>
     </a>
-    <a href="scan.html">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 7H5v2M17 7h2v2M19 15v2h-2M7 17H5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
-      <span data-i18n="nav.scan">اسکن</span>
-    </a>
     <a href="plan.html">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4M16 3v4M4 10h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span data-i18n="nav.plan">پلنر</span>
     </a>
+    <a href="scan.html">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 7H5v2M17 7h2v2M19 15v2h-2M7 17H5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span data-i18n="nav.scan">اسکن</span>
+    </a>
     <a href="reports.html">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19V9M10 19V5M15 19v-7M20 19V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span data-i18n="nav.reports">گزارش</span>
+    </a>
+    <a href="profile.html" id="tab-profile">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c1.2-3.5 3.6-5 7-5s5.8 1.5 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n="nav.profile">پروفایل</span>
     </a>
   </nav>
 
@@ -260,9 +255,6 @@
       if (until) subEl.textContent = `اشتراک تا ${until}`;
       else if (viewer.premium || viewer.admin) subEl.textContent = 'اشتراک فعال';
       else subEl.innerHTML = '<a href="subscribe.html">اشتراک ماهانه نداری</a>';
-      const loginPill = document.getElementById('pill-login');
-      loginPill.href = 'profile.html';
-      loginPill.querySelector('span:last-child').textContent = 'پروفایل من';
     }
     function ensureAdminSession() {
       const session = JSON.parse(localStorage.getItem('hnp-session') || 'null');

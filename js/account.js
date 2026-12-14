@@ -141,9 +141,14 @@ const HNP = (() => {
 
   function displayName(user = currentUser()) {
     if (!user) return 'مهمان';
+    if (user.admin) {
+      const adminName = String(window.HNP_ADMIN_NAME || user.name || '').trim();
+      if (adminName) return adminName;
+    }
     const profile = user.profile || {};
-    const full = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim();
-    return full || 'ورزشکار';
+    const fromProfile = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
+    if (fromProfile) return fromProfile;
+    return String(user.name || '').trim() || 'ورزشکار';
   }
 
   function getProfile() {

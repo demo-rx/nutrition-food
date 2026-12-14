@@ -272,6 +272,7 @@ function fill(profile, user) {
   document.getElementById('cond-diabetes').checked = profile.diabetes === '1';
   document.getElementById('cond-bp').checked = profile.highBp === '1';
   document.getElementById('cond-chol').checked = profile.highChol === '1';
+  fillBirthParts(profile.birthDate || document.getElementById('birthDate').value || '');
   if (Array.isArray(profile.music)) {
     music = profile.music.map((item, i) => (
       typeof item === 'string' ? { id: `old-${i}`, name: item } : { id: item.id || `old-${i}`, name: item.name }
@@ -286,11 +287,71 @@ function fill(profile, user) {
   renderSub();
 }
 
-const SHAMSI_IDS = ['birthDate', 'startDate'];
+const SHAMSI_IDS = ['startDate'];
 let pick = { id: '', jy: 1404, jm: 1 };
 
 function useShamsi() {
   return typeof I18N !== 'undefined' && I18N.getLang() === 'fa';
+}
+
+function refreshBirthDays() {
+  const y = Number(document.getElementById('birth-year').value);
+  const m = Number(document.getElementById('birth-month').value);
+  const dSel = document.getElementById('birth-day');
+  const prev = Number(dSel.value) || 0;
+  const len = y && m ? JALALI.monthLength(y, m) : 31;
+  const opts = ['<option value="">روز</option>'];
+  for (let day = 1; day <= len; day++) {
+    opts.push(`<option value="${day}">${JALALI.fa(day)}</option>`);
+  }
+  dSel.innerHTML = opts.join('');
+  if (prev && prev <= len) dSel.value = String(prev);
+}
+
+function writeBirthIso() {
+  const y = Number(document.getElementById('birth-year').value);
+  const m = Number(document.getElementById('birth-month').value);
+  const d = Number(document.getElementById('birth-day').value);
+  const input = document.getElementById('birthDate');
+  input.value = y && m && d ? JALALI.toIso(y, m, d) : '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function fillBirthParts(iso) {
+  const j = JALALI.fromIso(iso);
+  const ySel = document.getElementById('birth-year');
+  const mSel = document.getElementById('birth-month');
+  const dSel = document.getElementById('birth-day');
+  if (!j) {
+    ySel.value = '';
+    mSel.value = '';
+    refreshBirthDays();
+    dSel.value = '';
+    return;
+  }
+  ySel.value = String(j.jy);
+  mSel.value = String(j.jm);
+  refreshBirthDays();
+  dSel.value = String(j.jd);
+}
+
+function buildBirthSelects() {
+  const ySel = document.getElementById('birth-year');
+  const mSel = document.getElementById('birth-month');
+  const dSel = document.getElementById('birth-day');
+  if (!ySel || !mSel || !dSel) return;
+  const today = JALALI.today();
+  const years = ['<option value="">سال</option>'];
+  for (let y = today.jy; y >= today.jy - 90; y -= 1) {
+    years.push(`<option value="${y}">${JALALI.fa(y)}</option>`);
+  }
+  ySel.innerHTML = years.join('');
+  mSel.innerHTML = '<option value="">ماه</option>'
+    + JALALI.MONTHS.map((name, i) => `<option value="${i + 1}">${name}</option>`).join('');
+  refreshBirthDays();
+  ySel.addEventListener('change', () => { refreshBirthDays(); writeBirthIso(); });
+  mSel.addEventListener('change', () => { refreshBirthDays(); writeBirthIso(); });
+  dSel.addEventListener('change', writeBirthIso);
 }
 
 function syncDateButtons() {
@@ -398,6 +459,7 @@ if (!HNP.isLoggedIn()) {
     closePicker();
   });
   document.addEventListener('i18n:change', syncDateButtons);
+  buildBirthSelects();
   fill(HNP.getProfile(), HNP.currentUser());
   syncDateButtons();
   ['firstName', 'lastName', 'birthDate'].forEach((id) => document.getElementById(id).addEventListener('input', renderHero));

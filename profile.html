@@ -6,7 +6,7 @@
   <title>پروفایل ورزشکار | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/platform.css">
-  <link rel="stylesheet" href="css/profile.css?v=8">
+  <link rel="stylesheet" href="css/profile.css?v=10">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -47,7 +47,27 @@
         <div class="profile-grid">
           <label>نام<input id="firstName" type="text" autocomplete="given-name"></label>
           <label>نام خانوادگی<input id="lastName" type="text" autocomplete="family-name"></label>
-          <label>تاریخ تولد<input id="birthDate" type="date"></label>
+          <div class="profile-wide birth-field">
+            <span class="birth-label">تاریخ تولد</span>
+            <input id="birthDate" type="hidden" value="">
+            <div class="date-parts" id="birth-parts">
+              <label class="date-part">سال
+                <select id="birth-year" aria-label="سال تولد">
+                  <option value="">سال</option>
+                </select>
+              </label>
+              <label class="date-part">ماه
+                <select id="birth-month" aria-label="ماه تولد">
+                  <option value="">ماه</option>
+                </select>
+              </label>
+              <label class="date-part">روز
+                <select id="birth-day" aria-label="روز تولد">
+                  <option value="">روز</option>
+                </select>
+              </label>
+            </div>
+          </div>
           <label>جنسیت
             <select id="gender">
               <option value="">انتخاب کن</option>
@@ -189,7 +209,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/jalali.js"></script>
   <script src="js/account.js"></script>
-  <script src="js/profile.js?v=6"></script>
+  <script src="js/profile.js?v=10"></script>
   <script src="js/feedback.js"></script>
 </body>
 </html>

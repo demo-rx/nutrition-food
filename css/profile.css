@@ -395,6 +395,46 @@
 
 .profile-savebar .ok { color: var(--green-700); font-weight: 700; font-size: 0.85rem; text-align: center; }
 
+.birth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.birth-label { color: var(--green-900); }
+
+.date-parts {
+  display: grid;
+  grid-template-columns: 1.1fr 1.35fr 0.9fr;
+  gap: 0.4rem;
+  width: 100%;
+}
+
+.date-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gray-600);
+  min-width: 0;
+}
+
+.date-part select {
+  width: 100%;
+  min-height: 46px;
+  border: 2px solid var(--green-100);
+  border-radius: 12px;
+  padding: 0.35rem 0.45rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--green-900);
+  background: #fff;
+}
+
 .shamsi-open {
   width: 100%;
   min-height: 46px;

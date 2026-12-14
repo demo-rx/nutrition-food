@@ -31,7 +31,10 @@
       <p class="note" id="own-msg" hidden></p>
       <section class="price-card" id="diet">
         <h2 id="diet-head">خرید برنامه رژیم</h2>
-        <p id="diet-name"></p>
+        <div class="diet-name-row" id="diet-name-row">
+          <p id="diet-name"></p>
+          <span class="own-pen-slot" id="diet-name-pen" hidden></span>
+        </div>
         <label id="own-plan-price-wrap" class="own-plan-price-wrap" hidden>قیمت رژیم (تومان)
           <input id="own-plan-price" type="text" inputmode="numeric" maxlength="12" placeholder="مثلاً ۹۹۰۰۰" autocomplete="off">
         </label>
@@ -512,11 +515,11 @@
         + (isMine ? '<button type="button" class="btn btn-secondary" id="own-video-add">گذاشتن فیلم</button>' : '');
       document.getElementById('diet-name').classList.toggle('own-live', isMine);
       document.getElementById('diet-name').contentEditable = isMine ? 'plaintext-only' : 'false';
-      if (isMine && !document.getElementById('diet-name-pen')) {
-        document.getElementById('diet-name').insertAdjacentHTML('afterend', `<span id="diet-name-pen">${PEN}</span>`);
-      }
       const namePen = document.getElementById('diet-name-pen');
-      if (namePen) namePen.hidden = !isMine;
+      if (namePen) {
+        namePen.hidden = !isMine;
+        namePen.innerHTML = isMine ? PEN : '';
+      }
     }
     async function claimDiet() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;

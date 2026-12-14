@@ -502,6 +502,25 @@
 .own-live.own-empty { color: #94a3b8; }
 .coach-photo.own-live { cursor: pointer; }
 #photo-letter.own-live { cursor: pointer; }
+.diet-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+.diet-name-row #diet-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.diet-name-row #diet-name-pen {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+.diet-name-row #diet-name-pen[hidden] {
+  display: none !important;
+}
 #diet-name.own-live { cursor: text; }
 .price-card strong, .count { color: var(--green-700); font-size: 1.15rem; }
 .coach-card { flex-direction: row; align-items: center; gap: 0.75rem; }

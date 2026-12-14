@@ -504,24 +504,51 @@
 #photo-letter.own-live { cursor: pointer; }
 .diet-name-row {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   width: 100%;
+  box-sizing: border-box;
+}
+.app-shell.own-editing .diet-name-row {
+  min-height: 44px;
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  background: rgba(22, 163, 74, 0.08);
+  border: 1px solid #bbf7d0;
 }
 .diet-name-row #diet-name {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  width: auto !important;
   margin: 0;
+  padding: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0;
+  outline: none;
 }
 .diet-name-row #diet-name-pen {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  align-self: center;
+  line-height: 0;
+}
+.diet-name-row #diet-name-pen .own-pen {
+  margin: 0;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 .diet-name-row #diet-name-pen[hidden] {
   display: none !important;
 }
 #diet-name.own-live { cursor: text; }
+.diet-name-row #diet-name.own-live:hover,
+.diet-name-row #diet-name.own-live:focus {
+  background: transparent !important;
+}
 .price-card strong, .count { color: var(--green-700); font-size: 1.15rem; }
 .coach-card { flex-direction: row; align-items: center; gap: 0.75rem; }
 .coach-card .coach-copy { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }

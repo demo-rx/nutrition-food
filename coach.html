@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
-  <link rel="stylesheet" href="css/app.css?v=95">
-  <link rel="stylesheet" href="css/platform.css?v=95">
+  <link rel="stylesheet" href="css/app.css?v=96">
+  <link rel="stylesheet" href="css/platform.css?v=96">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -32,8 +32,8 @@
       <section class="price-card" id="diet">
         <h2 id="diet-head">خرید برنامه رژیم</h2>
         <div class="diet-name-row" id="diet-name-row">
-          <p id="diet-name"></p>
           <span class="own-pen-slot" id="diet-name-pen" hidden></span>
+          <p id="diet-name"></p>
         </div>
         <label id="own-plan-price-wrap" class="own-plan-price-wrap" hidden>قیمت رژیم (تومان)
           <input id="own-plan-price" type="text" inputmode="numeric" maxlength="12" placeholder="مثلاً ۹۹۰۰۰" autocomplete="off">
@@ -96,12 +96,12 @@
       <div id="videos"></div>
     </main>
   </div>
-  <script src="js/config.js?v=95"></script>
-  <script src="js/supabase.js?v=95"></script>
+  <script src="js/config.js?v=96"></script>
+  <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=95"></script>
+  <script src="js/account.js?v=96"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=95"></script>
+  <script src="js/coaches-api.js?v=96"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -750,6 +750,6 @@
       }
     });
   </script>
-  <script src="js/feedback.js?v=95"></script>
+  <script src="js/feedback.js?v=96"></script>
 </body>
 </html>

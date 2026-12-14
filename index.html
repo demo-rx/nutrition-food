@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Outfit:wght@300;400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/home.css?v=104">
-  <link rel="stylesheet" href="css/platform.css?v=104">
+  <link rel="stylesheet" href="css/home.css?v=106">
+  <link rel="stylesheet" href="css/platform.css?v=106">
 </head>
 <body data-title-key="html.title.home">
   <div class="app-shell">
@@ -84,7 +84,7 @@
             </span>
             <span>برنامه غذایی</span>
           </a>
-          <a href="bmi.html" class="feature-pill">
+          <a href="bmi.html" class="feature-pill" id="pill-bmi">
             <span class="feat-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="6" r="2.3" stroke="currentColor" stroke-width="1.8"/>
@@ -92,15 +92,6 @@
               </svg>
             </span>
             <span>محاسبه BMI</span>
-          </a>
-          <a href="goals.html" class="feature-pill">
-            <span class="feat-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M7 14c2-4 4-6 5-6s3 2 5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                <circle cx="12" cy="17.5" r="2" stroke="currentColor" stroke-width="1.8"/>
-              </svg>
-            </span>
-            <span>اهداف سلامت</span>
           </a>
           <a href="coaches.html" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
@@ -116,6 +107,15 @@
           <a href="coach-desk.html" class="feature-pill" id="pill-desk" data-desk-only hidden>
             <span class="feat-ico" aria-hidden="true">👁</span>
             <span>میز کار مربی</span>
+          </a>
+          <a href="goals.html" class="feature-pill">
+            <span class="feat-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M7 14c2-4 4-6 5-6s3 2 5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <circle cx="12" cy="17.5" r="2" stroke="currentColor" stroke-width="1.8"/>
+              </svg>
+            </span>
+            <span>اهداف سلامت</span>
           </a>
           <a href="admin-panel.html" class="feature-pill" id="pill-admin-panel" data-admin-only hidden>
             <span class="feat-ico" aria-hidden="true">▣</span>
@@ -196,12 +196,12 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=104"></script>
-  <script src="js/supabase.js?v=104"></script>
-  <script src="js/i18n.js?v=104"></script>
-  <script src="js/account.js?v=104"></script>
+  <script src="js/config.js?v=106"></script>
+  <script src="js/supabase.js?v=106"></script>
+  <script src="js/i18n.js?v=106"></script>
+  <script src="js/account.js?v=106"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/pwa.js?v=104"></script>
+  <script src="js/pwa.js?v=106"></script>
   <script src="js/notices.js"></script>
   <script>
     let user = HNP.currentUser();
@@ -308,6 +308,6 @@
         .catch(() => {});
     }
   </script>
-  <script src="js/feedback.js?v=104"></script>
+  <script src="js/feedback.js?v=106"></script>
 </body>
 </html>

@@ -109,10 +109,23 @@
     el.title = '';
   }
 
-  fetch('/api/ratings')
-    .then((res) => res.json())
-    .then(paintHomeRate)
-    .catch(() => {});
+  function loadHomeRate() {
+    const host = String(location.hostname || '');
+    const staticHost = host.endsWith('github.io') || host.endsWith('workers.dev');
+    const tryStatic = () => fetch('data/ratings.json')
+      .then((res) => res.json())
+      .then(paintHomeRate)
+      .catch(() => {});
+    if (staticHost) {
+      tryStatic();
+      return;
+    }
+    fetch('/api/ratings')
+      .then((res) => res.json())
+      .then(paintHomeRate)
+      .catch(tryStatic);
+  }
+  loadHomeRate();
 
   function paintStars() {
     root.querySelectorAll('.hnp-fb-stars button').forEach((btn) => {

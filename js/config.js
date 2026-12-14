@@ -10,3 +10,4 @@ window.HNP_SUPABASE = window.HNP_SUPABASE || {
 
 /* Client-side admin email for GitHub Pages demo. Server still uses ADMIN_EMAIL. */
 window.HNP_ADMIN_EMAIL = window.HNP_ADMIN_EMAIL || 'roxanasa99@gmail.com';
+window.HNP_ADMIN_NAME = window.HNP_ADMIN_NAME || 'رکسانا سقاییان';

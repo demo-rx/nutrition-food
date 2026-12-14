@@ -88,14 +88,26 @@ const HNP = (() => {
     const admin = Boolean(session.admin || isAdminEmail(session.email));
     if (session.token) return { ...session, admin };
     const user = getUsers()[session.email];
-    if (!user) return { ...session, admin };
+    if (!user) {
+      return {
+        ...session,
+        admin,
+        name: session.name || (admin ? String(window.HNP_ADMIN_NAME || '').trim() : '') || session.email,
+      };
+    }
+    const { password, salt, hash, ...safeUser } = user;
+    const adminName = admin ? String(window.HNP_ADMIN_NAME || '').trim() : '';
     return {
-      ...user,
+      ...safeUser,
       email: session.email,
       id: user.id || session.id,
+      name: session.name || user.name || adminName || session.email,
       role: session.role || user.role,
       admin,
+      premium: Boolean(session.premium || user.premium || session.subscriptionUntil),
+      subscriptionUntil: session.subscriptionUntil || user.subscriptionUntil || null,
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
+      profile: session.profile || user.profile || {},
     };
   }
 
@@ -350,15 +362,25 @@ const HNP = (() => {
       if (asAdmin) {
         record.admin = true;
         record.role = record.role === 'coach' ? 'coach' : (record.role || 'athlete');
+        if (!String(record.name || '').trim() || record.name === localKey.split('@')[0]) {
+          record.name = String(window.HNP_ADMIN_NAME || '').trim() || record.name;
+        }
+        if (!record.premium && !record.subscriptionUntil) {
+          record.premium = true;
+        }
       }
       saveUsers(users);
       writeJson(SESSION_KEY, {
         id: record.id,
         email: localKey,
         phone: record.phone || phone || '',
-        name: record.name,
+        name: asAdmin
+          ? (String(record.name || '').trim() || String(window.HNP_ADMIN_NAME || '').trim() || localKey)
+          : record.name,
         role: coach ? 'coach' : (record.role || role),
         admin: asAdmin,
+        premium: Boolean(record.premium || record.subscriptionUntil),
+        subscriptionUntil: record.subscriptionUntil || null,
         coachDeskId: coach ? coach.id : (record.coachDeskId || null),
       });
       return { created, user: currentUser() };

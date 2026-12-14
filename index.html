@@ -202,23 +202,27 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=87"></script>
-  <script src="js/supabase.js?v=87"></script>
+  <script src="js/config.js?v=89"></script>
+  <script src="js/supabase.js?v=89"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=87"></script>
+  <script src="js/account.js?v=89"></script>
   <script src="js/ads.js?v=2"></script>
   <script src="js/pwa.js"></script>
   <script src="js/notices.js"></script>
   <script>
     let user = HNP.currentUser();
+    function isStaticHost() {
+      const host = String(location.hostname || '');
+      return host.endsWith('github.io') || host.endsWith('workers.dev');
+    }
     function paintRolePills(viewer) {
+      const admin = Boolean(viewer?.admin);
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
-        const show = Boolean(viewer?.admin);
-        el.hidden = !show;
-        el.style.setProperty('display', show ? '' : 'none', 'important');
+        el.hidden = !admin;
+        el.style.setProperty('display', admin ? '' : 'none', 'important');
       });
       const coachView = Boolean(
-        !viewer?.admin
+        !admin
         && (
           viewer?.coachDeskId
           || viewer?.role === 'coach'
@@ -230,18 +234,49 @@
         el.style.setProperty('display', coachView ? '' : 'none', 'important');
       });
     }
+    function paintUserHead(viewer) {
+      const nameEl = document.getElementById('user-name');
+      const subEl = document.getElementById('user-sub');
+      if (!viewer) {
+        nameEl.textContent = 'مهمان';
+        nameEl.removeAttribute('href');
+        subEl.innerHTML = '<a href="login.html">ورود برای دیدن اشتراک</a>';
+        return;
+      }
+      nameEl.textContent = HNP.displayName(viewer);
+      nameEl.href = 'profile.html';
+      const until = viewer.subscriptionUntil
+        ? new Date(Number(viewer.subscriptionUntil)).toLocaleDateString('fa-IR')
+        : '';
+      if (until) subEl.textContent = `اشتراک تا ${until}`;
+      else if (viewer.premium || viewer.admin) subEl.textContent = 'اشتراک فعال';
+      else subEl.innerHTML = '<a href="subscribe.html">اشتراک ماهانه نداری</a>';
+      const loginPill = document.getElementById('pill-login');
+      loginPill.href = 'profile.html';
+      loginPill.querySelector('span:last-child').textContent = 'پروفایل من';
+    }
     function ensureAdminSession() {
       const session = JSON.parse(localStorage.getItem('hnp-session') || 'null');
       if (!session?.email) return;
       const adminEmail = String(window.HNP_ADMIN_EMAIL || '').trim().toLowerCase();
       if (!adminEmail || String(session.email).trim().toLowerCase() !== adminEmail) return;
-      if (session.admin) return;
-      session.admin = true;
-      localStorage.setItem('hnp-session', JSON.stringify(session));
+      let changed = false;
+      if (!session.admin) { session.admin = true; changed = true; }
+      if (!session.name || session.name === session.email.split('@')[0]) {
+        session.name = String(window.HNP_ADMIN_NAME || '').trim() || session.name;
+        changed = true;
+      }
+      if (!session.premium && !session.subscriptionUntil) {
+        session.premium = true;
+        changed = true;
+      }
+      if (changed) localStorage.setItem('hnp-session', JSON.stringify(session));
       user = HNP.currentUser();
       paintRolePills(user);
+      paintUserHead(user);
     }
     paintRolePills(user);
+    paintUserHead(user);
     ensureAdminSession();
     (async () => {
       if (!user?.email || !window.HNP_SUPA) return;
@@ -257,35 +292,21 @@
           HNP.setRole('coach');
           user = HNP.currentUser();
           paintRolePills(user);
+          paintUserHead(user);
         } catch {
           /* keep local session */
         }
       }
     })();
-    const nameEl = document.getElementById('user-name');
-    const subEl = document.getElementById('user-sub');
-    if (user) {
-      nameEl.textContent = HNP.displayName(user);
-      nameEl.href = 'profile.html';
-      const until = user.subscriptionUntil ? new Date(Number(user.subscriptionUntil)).toLocaleDateString('fa-IR') : '';
-      subEl.innerHTML = user.premium || until
-        ? `اشتراک تا ${until || 'فعال'}`
-        : '<a href="subscribe.html">اشتراک ماهانه نداری</a>';
-      const loginPill = document.getElementById('pill-login');
-      loginPill.href = 'profile.html';
-      loginPill.querySelector('span:last-child').textContent = 'پروفایل من';
-      if (user.admin || user.token) {
-        fetch('/api/me', { headers: { Authorization: 'Bearer ' + user.token } })
-          .then((r) => r.json())
-          .then((data) => {
-            if (data.user) paintRolePills(data.user);
-          })
-          .catch(() => {});
-      }
-    } else {
-      nameEl.textContent = 'مهمان';
-      nameEl.removeAttribute('href');
-      subEl.innerHTML = '<a href="login.html">ورود برای دیدن اشتراک</a>';
+    if (user?.token && !isStaticHost()) {
+      fetch('/api/me', { headers: { Authorization: 'Bearer ' + user.token } })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.user) return;
+          paintRolePills({ ...data.user, admin: Boolean(data.user.admin || user.admin) });
+          paintUserHead({ ...data.user, admin: Boolean(data.user.admin || user.admin) });
+        })
+        .catch(() => {});
     }
   </script>
   <script src="js/feedback.js"></script>

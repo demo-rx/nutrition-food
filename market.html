@@ -27,9 +27,9 @@
         </div>
       </section>
       <div class="market-tabs" role="tablist">
-        <a href="#doctors" data-kind="doctors">دکتر تغذیه</a>
+        <a href="#doctors" data-kind="doctors" data-admin-only hidden>دکتر تغذیه</a>
         <a href="#recipes" data-kind="recipes">دستور پخت</a>
-        <a href="#restaurants" data-kind="restaurants">رستوران سلامت</a>
+        <a href="#restaurants" data-kind="restaurants" data-admin-only hidden>رستوران سلامت</a>
       </div>
       <div id="list"></div>
     </main>
@@ -62,9 +62,24 @@
       },
     };
 
+    function isAdmin() {
+      return Boolean(HNP.currentUser()?.admin);
+    }
+
     function kindFromHash() {
-      const raw = (location.hash || '#doctors').slice(1);
-      return COPY[raw] ? raw : 'doctors';
+      const raw = (location.hash || '#recipes').slice(1);
+      const kind = COPY[raw] ? raw : 'recipes';
+      if ((kind === 'doctors' || kind === 'restaurants') && !isAdmin()) return 'recipes';
+      return kind;
+    }
+
+    function paintAdminTabs() {
+      document.querySelectorAll('[data-admin-only]').forEach((el) => {
+        el.hidden = !isAdmin();
+      });
+      if ((location.hash === '#doctors' || location.hash === '#restaurants') && !isAdmin()) {
+        location.replace('market.html#recipes');
+      }
     }
 
     function esc(value) {
@@ -153,7 +168,11 @@
       }).join('');
     }
 
-    window.addEventListener('hashchange', loadList);
+    window.addEventListener('hashchange', () => {
+      paintAdminTabs();
+      loadList();
+    });
+    paintAdminTabs();
     loadList();
   </script>
   <script src="js/feedback.js"></script>

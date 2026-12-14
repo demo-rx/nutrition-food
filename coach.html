@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" id="coach-shell">
     <header class="bmi-like">
       <a href="coaches.html" class="back">بازگشت</a>
       <h1 id="title">مربی</h1>
@@ -48,7 +48,7 @@
             <p class="note">TXT، PDF یا عکس رژیم را بگذار. اول پیش‌نویس می‌شود.</p>
           </div>
           <div id="own-plan-table-mode" hidden>
-            <p class="note">مثل فایل رژیم: برای هر وعده چند گزینه بنویس؛ بین گزینه‌ها «یا» می‌آید.</p>
+            <p class="note plan-format-help">برای هر وعده گزینه بنویس؛ «افزودن گزینه» بینشان «یا» می‌گذارد.</p>
             <div class="plan-table-wrap" id="plan-table"></div>
             <section class="plan-preview-card" id="plan-preview-card">
               <h3>پیش‌نمایش رژیم</h3>
@@ -395,6 +395,7 @@
         photo.hidden = true;
         letter.hidden = true;
       }
+      document.getElementById('coach-shell')?.classList.toggle('own-editing', isMine);
       document.getElementById('own-chip').hidden = !isMine;
       document.getElementById('own-photo-btn').hidden = !isMine;
       document.getElementById('reviews').hidden = isMine;
@@ -410,7 +411,9 @@
       document.getElementById('title').classList.toggle('own-live', isMine);
       photo.classList.toggle('own-live', isMine);
       letter.classList.toggle('own-live', isMine);
+      document.getElementById('about').className = isMine ? 'coach-about price-card' : 'coach-about';
       document.getElementById('about').innerHTML = [
+        isMine ? '<h2>درباره مربی</h2>' : '',
         `<p><strong>عنوان:</strong> ${live('title', c.title, 'مثلاً مربی تغذیه')}</p>`,
         `<p><strong>تخصص:</strong> ${live('specialty', c.specialty, 'تخصص را بنویس')}</p>`,
         `<p><strong>سبک رژیم:</strong> ${live('style', c.style, 'سبک رژیم را بنویس')}</p>`,
@@ -443,7 +446,9 @@
         : Boolean(c.planFile);
       document.getElementById('diet').hidden = !isMine && !showBuy;
       document.getElementById('diet-buy').hidden = !showBuy;
-      document.getElementById('diet-head').textContent = isMine ? 'رژیم برای فروش' : 'خرید برنامه رژیم';
+      const dietHead = document.getElementById('diet-head');
+      dietHead.hidden = isMine;
+      dietHead.textContent = isMine ? '' : 'خرید برنامه رژیم';
       take.hidden = !showBuy || owned || !livePlan;
       document.getElementById('diet-price').hidden = !showBuy || owned || !livePlan;
       paintOwnPlanTools(c);
@@ -478,9 +483,12 @@
       const videoEmpty = isMine && !(c.videos || []).length
         ? '<p class="note">عنوان فیلم را بنویس و لینک https یوتیوب را زیرش بگذار.</p>'
         : '';
-      document.getElementById('videos').innerHTML = videoEmpty + videoCards + (isMine
-        ? '<button type="button" class="btn btn-secondary" id="own-video-add">گذاشتن فیلم</button>'
-        : '');
+      const videosBox = document.getElementById('videos');
+      videosBox.className = isMine ? 'coach-videos price-card' : '';
+      videosBox.innerHTML = (isMine ? '<h2>فیلم‌ها</h2>' : '')
+        + videoEmpty
+        + videoCards
+        + (isMine ? '<button type="button" class="btn btn-secondary" id="own-video-add">گذاشتن فیلم</button>' : '');
       document.getElementById('diet-name').classList.toggle('own-live', isMine);
       document.getElementById('diet-name').contentEditable = isMine ? 'plaintext-only' : 'false';
       if (isMine && !document.getElementById('diet-name-pen')) {

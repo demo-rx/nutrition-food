@@ -201,9 +201,11 @@ function renderSub() {
       ? JALALI.label(`${new Date(Number(user.subscriptionUntil)).getFullYear()}-${String(new Date(Number(user.subscriptionUntil)).getMonth() + 1).padStart(2, '0')}-${String(new Date(Number(user.subscriptionUntil)).getDate()).padStart(2, '0')}`)
       : new Date(Number(user.subscriptionUntil)).toLocaleDateString('fa-IR'))
     : '';
-  document.getElementById('sub-title').textContent = active ? 'اشتراک فعال' : 'اشتراک نداری';
+  document.getElementById('sub-title').textContent = active
+    ? (until ? `اشتراک فعال تا ${until}` : 'اشتراک فعال')
+    : 'اشتراک نداری';
   document.getElementById('sub-detail').textContent = active
-    ? (until ? `تا ${until}` : 'این ماه باز است')
+    ? (until ? '' : 'این ماه باز است')
     : 'پلنر، گزارش و اسکن با خرید این ماه باز می‌شود';
   document.getElementById('sub-action').textContent = active ? 'تمدید' : 'خرید اشتراک';
   document.getElementById('sub-card').classList.toggle('is-on', active);

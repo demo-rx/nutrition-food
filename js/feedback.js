@@ -3,7 +3,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .hnp-fb { position: fixed; z-index: 40; left: 0.55rem; bottom: calc(4.4rem + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 1.2rem); display: flex; flex-direction: column; align-items: flex-start; gap: 0.28rem; }
+    .hnp-fb { position: fixed; z-index: 40; left: 0.55rem; bottom: calc(5.2rem + max(env(safe-area-inset-bottom, 0px), 12px)); width: max-content; max-width: calc(100vw - 1.2rem); display: flex; flex-direction: column; align-items: flex-start; gap: 0.28rem; }
     .hnp-fb-item { border-radius: 10px; overflow: hidden; }
     .hnp-fb-item.is-bug { background: #fef2f2; border: 1px solid #fca5a5; }
     .hnp-fb-item.is-rate { background: #fefce8; border: 1px solid #facc15; }

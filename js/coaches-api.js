@@ -29,15 +29,28 @@
     }
   }
 
+  function localPhoto(id) {
+    try {
+      const map = JSON.parse(localStorage.getItem('hnp-page-coach-photos') || '{}');
+      return map[id] || '';
+    } catch {
+      return '';
+    }
+  }
+
   function normalizeCoach(coach) {
     if (!coach) return null;
+    const photo = coach.photo || localPhoto(coach.id) || '';
     return {
       ...coach,
-      photo: publicAsset(coach.photo),
+      photo: /^data:/i.test(photo) ? photo : publicAsset(photo),
       planFile: publicAsset(coach.planFile),
       videos: Array.isArray(coach.videos) ? coach.videos : [],
       reviews: Array.isArray(coach.reviews) ? coach.reviews : [],
       athleteCount: Number(coach.athleteCount) || 0,
+      owner: Boolean(coach.owner),
+      planPublished: Boolean(coach.planPublished || coach.planFile),
+      planTable: coach.planTable || null,
     };
   }
 
@@ -105,6 +118,18 @@
   }
 
   async function getCoach(id) {
+    if (!isStaticHost()) {
+      try {
+        const headers = {};
+        const token = (window.HNP && HNP.currentUser() || {}).token;
+        if (token) headers.Authorization = 'Bearer ' + token;
+        const response = await fetch(`${apiBase()}/api/coaches/${encodeURIComponent(id)}`, { headers });
+        const data = await readJson(response);
+        if (response.ok && data?.coach) return normalizeCoach(data.coach);
+      } catch {
+        /* fall through */
+      }
+    }
     const coaches = await listCoaches();
     return coaches.find((item) => item.id === id) || null;
   }
@@ -144,10 +169,83 @@
     }
   }
 
+  function rememberLocalPhoto(id, photo) {
+    if (!id || !photo) return;
+    try {
+      const map = JSON.parse(localStorage.getItem('hnp-page-coach-photos') || '{}');
+      map[id] = photo;
+      localStorage.setItem('hnp-page-coach-photos', JSON.stringify(map));
+    } catch { /* ignore */ }
+  }
+
+  function fileToDataUrl(file, maxSide = 720, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      if (!file || typeof file === 'string') {
+        resolve('');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('خواندن عکس نشد'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('عکس خراب است'));
+        img.onload = () => {
+          const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+          const width = Math.max(1, Math.round((img.width || 1) * scale));
+          const height = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function saveOwnCoach(id, form) {
-    if (isStaticHost() && window.HNP_SUPA) return HNP_SUPA.saveCoach(id, form);
+    if (isStaticHost()) {
+      const photoFile = form.get('photo');
+      let localPhotoUrl = '';
+      if (photoFile && typeof photoFile !== 'string' && photoFile.size) {
+        try {
+          localPhotoUrl = await fileToDataUrl(photoFile);
+          rememberLocalPhoto(id, localPhotoUrl);
+        } catch (err) {
+          return { ok: false, error: err.message || 'عکس ذخیره نشد' };
+        }
+      }
+      if (window.HNP_SUPA && HNP_SUPA.ready() && HNP_SUPA.canEdit(id)) {
+        const saved = await HNP_SUPA.saveCoach(id, form);
+        if (saved.ok) {
+          if (saved.coach?.photo) rememberLocalPhoto(id, saved.coach.photo);
+          else if (localPhotoUrl) rememberLocalPhoto(id, localPhotoUrl);
+          const coach = saved.coach ? normalizeCoach(saved.coach) : normalizeCoach({ id, photo: localPhotoUrl });
+          return { ok: true, coach };
+        }
+        if (localPhotoUrl) {
+          return {
+            ok: true,
+            coach: normalizeCoach({ ...(await getCoach(id) || { id }), photo: localPhotoUrl, owner: true }),
+            warning: saved.error || 'عکس فقط در این مرورگر ذخیره شد',
+          };
+        }
+        return saved;
+      }
+      if (localPhotoUrl) {
+        return {
+          ok: true,
+          coach: normalizeCoach({ ...(await getCoach(id) || { id }), photo: localPhotoUrl, owner: true }),
+          warning: 'عکس در این مرورگر ذخیره شد. برای ذخیرهٔ دائمی روی گیت باید با همین مرورگر مربی ساخته باشی.',
+        };
+      }
+      return { ok: false, error: 'روی گیت برای ویرایش مربی، با همین مرورگر به‌عنوان مربی وارد/ثبت‌نام کن' };
+    }
     const token = (window.HNP && HNP.currentUser() || {}).token;
-    if (!token) return { ok: false, error: 'وارد شو' };
+    if (!token) return { ok: false, error: 'برای ذخیره عکس و رژیم با سرور لوکال وارد شو' };
     try {
       const response = await fetch(`${apiBase()}/api/coaches/${encodeURIComponent(id)}/self`, {
         method: 'POST',
@@ -158,7 +256,23 @@
       if (response.ok) return { ok: true, coach: data?.coach ? normalizeCoach(data.coach) : null };
       return { ok: false, error: data?.error || 'ذخیره نشد' };
     } catch {
-      return { ok: false, error: 'ذخیره نشد' };
+      return { ok: false, error: 'ذخیره نشد. سرور لوکال را روشن کن.' };
+    }
+  }
+
+  async function setOwnPlanSale(id, publish) {
+    const token = (window.HNP && HNP.currentUser() || {}).token;
+    if (!token) return { ok: false, error: 'وارد شو' };
+    try {
+      const response = await fetch(
+        `${apiBase()}/api/coaches/${encodeURIComponent(id)}/self/${publish ? 'publish' : 'unpublish'}`,
+        { method: 'POST', headers: { Authorization: 'Bearer ' + token } }
+      );
+      const data = await readJson(response);
+      if (response.ok) return { ok: true, coach: data?.coach ? normalizeCoach(data.coach) : null };
+      return { ok: false, error: data?.error || 'انجام نشد' };
+    } catch {
+      return { ok: false, error: 'انجام نشد. سرور لوکال را روشن کن.' };
     }
   }
 
@@ -168,6 +282,7 @@
     postReview,
     claimCoach,
     saveOwnCoach,
+    setOwnPlanSale,
     publicAsset,
   };
 })();

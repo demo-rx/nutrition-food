@@ -80,6 +80,78 @@ function isPlanLive(coach) {
   return Boolean(coach?.planFile) && coach.planPublished !== false;
 }
 
+const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
+const SLOT_FA = {
+  breakfast: 'صبحانه',
+  snackAm: 'میان‌وعده ۱',
+  lunch: 'ناهار',
+  snackPm: 'میان‌وعده ۲',
+  dinner: 'شام',
+  snackNight: 'قبل خواب',
+};
+const PLAN_EXPORT_LABEL = {
+  breakfast: 'صبحانه',
+  snackAm: 'میان وعده ۱',
+  lunch: 'ناهار',
+  snackPm: 'میان وعده ۲',
+  dinner: 'شام',
+  snackNight: 'در طول روز 2 واحد میوه',
+};
+
+function normalizePlanTable(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const slotsIn = source.slots && typeof source.slots === 'object' ? source.slots : {};
+  // migrate old day-grid drafts into choice lists (one option per filled cell)
+  if (!Object.keys(slotsIn).length && Array.isArray(source.days)) {
+    SLOT_ORDER.forEach((slot) => {
+      const choices = [];
+      source.days.forEach((day) => {
+        const value = String(day?.slots?.[slot] || '').replace(/\s+/g, ' ').trim();
+        if (value && !choices.includes(value)) choices.push(value.slice(0, 240));
+      });
+      slotsIn[slot] = choices;
+    });
+  }
+  return {
+    kind: 'choices',
+    slots: Object.fromEntries(SLOT_ORDER.map((slot) => {
+      const list = Array.isArray(slotsIn[slot]) ? slotsIn[slot] : [];
+      const cleaned = list
+        .map((item) => String(item || '').replace(/\s+/g, ' ').trim().slice(0, 240))
+        .filter(Boolean)
+        .slice(0, 12);
+      return [slot, cleaned.length ? cleaned : ['']];
+    })),
+  };
+}
+
+function planTableToText(coach, table) {
+  const planName = String(coach?.planName || `رژیم ${coach?.name || 'مربی'}`).trim();
+  const lines = [`${planName}`, ''];
+  const slots = table?.slots || {};
+  SLOT_ORDER.forEach((slot) => {
+    const choices = (Array.isArray(slots[slot]) ? slots[slot] : [])
+      .map((item) => String(item || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (!choices.length) return;
+    lines.push(`${PLAN_EXPORT_LABEL[slot]}:`);
+    choices.forEach((choice, index) => {
+      if (index > 0) lines.push('یا');
+      lines.push(choice);
+    });
+    lines.push('');
+  });
+  return lines.join('\n').trim() + '\n';
+}
+
+function writeCoachPlanText(coach, text) {
+  fs.mkdirSync(PUBLIC_PLAN_DIR, { recursive: true });
+  const publicName = `${coach.id}.txt`;
+  fs.writeFileSync(path.join(PUBLIC_PLAN_DIR, publicName), text, 'utf8');
+  coach.planFile = `/assets/plans/${publicName}`;
+  return coach.planFile;
+}
+
 function publicCoach(coach, data) {
   const live = isPlanLive(coach);
   return {
@@ -97,6 +169,17 @@ function publicCoach(coach, data) {
     planFile: live ? coach.planFile : '',
     athleteCount: store.athleteCount(data, coach.id),
     reviews: publicReviews(coach),
+  };
+}
+
+function ownerCoach(coach, data) {
+  return {
+    ...publicCoach(coach, data),
+    owner: true,
+    planName: coach.planName || '',
+    planFile: coach.planFile || '',
+    planPublished: isPlanLive(coach),
+    planTable: coach.planTable || null,
   };
 }
 
@@ -132,16 +215,6 @@ function adminCoach(coach) {
     } : null,
   };
 }
-
-const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
-const SLOT_FA = {
-  breakfast: 'صبحانه',
-  snackAm: 'میان‌وعده ۱',
-  lunch: 'ناهار',
-  snackPm: 'میان‌وعده ۲',
-  dinner: 'شام',
-  snackNight: 'قبل خواب',
-};
 
 function coachesForViewer(user, data) {
   if (store.isAdmin(user)) return data.coaches || [];
@@ -555,7 +628,10 @@ function mountPlatform(app) {
     const data = store.load();
     const coach = data.coaches.find((item) => item.id === req.params.id);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
-    res.json({ coach: publicCoach(coach, data) });
+    const ctx = authUser(req);
+    const email = String(ctx?.user?.email || '').trim().toLowerCase();
+    const owns = Boolean(email && String(coach.accountEmail || '').trim().toLowerCase() === email);
+    res.json({ coach: owns ? ownerCoach(coach, data) : publicCoach(coach, data) });
   });
 
   app.post('/api/coaches/:id/self', uploadDraft.fields([
@@ -570,6 +646,7 @@ function mountPlatform(app) {
       if (raw == null) return fallback;
       return String(raw).replace(/\s+/g, ' ').trim().slice(0, max);
     };
+    const wantPublish = String(req.body?.publish || '') === '1';
     coach.name = text('name', coach.name, 80) || coach.name;
     coach.title = text('title', coach.title || '', 80);
     coach.specialty = text('specialty', coach.specialty || '', 120);
@@ -599,6 +676,19 @@ function mountPlatform(app) {
       fs.writeFileSync(path.join(COACH_PHOTO_DIR, filename), photo.buffer);
       coach.photo = `/assets/coaches/${filename}`;
     }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'planTable')) {
+      let rawTable = req.body.planTable;
+      if (typeof rawTable === 'string') {
+        try { rawTable = JSON.parse(rawTable); } catch { rawTable = null; }
+      }
+      const table = normalizePlanTable(rawTable);
+      const filled = SLOT_ORDER.some((slot) => (table.slots[slot] || []).some((item) => String(item || '').trim()));
+      if (!filled) return res.status(400).json({ error: 'حداقل چند گزینه برای وعده‌ها بنویس' });
+      coach.planTable = table;
+      writeCoachPlanText(coach, planTableToText(coach, table));
+      coach.planPublished = wantPublish;
+      if (!coach.planName) coach.planName = `رژیم ${coach.name}`;
+    }
     const plan = req.files?.plan?.[0];
     if (plan) {
       const ext = safeExt(plan.originalname, plan.mimetype);
@@ -607,11 +697,35 @@ function mountPlatform(app) {
       const publicName = `${coach.id}${ext}`;
       fs.writeFileSync(path.join(PUBLIC_PLAN_DIR, publicName), plan.buffer);
       coach.planFile = `/assets/plans/${publicName}`;
-      coach.planPublished = true;
+      coach.planPublished = wantPublish;
       if (!coach.planName) coach.planName = `رژیم ${coach.name}`;
     }
     store.save(ctx.data);
-    res.json({ coach: publicCoach(coach, ctx.data) });
+    res.json({ coach: ownerCoach(coach, ctx.data) });
+  });
+
+  app.post('/api/coaches/:id/self/publish', (req, res) => {
+    const ctx = requireCoachOwner(req, res, req.params.id);
+    if (!ctx) return;
+    const coach = ctx.coach;
+    if (!coach.planFile && coach.planTable) {
+      writeCoachPlanText(coach, planTableToText(coach, normalizePlanTable(coach.planTable)));
+    }
+    if (!coach.planFile) return res.status(400).json({ error: 'اول فایل یا جدول رژیم را ذخیره کن' });
+    coach.planPublished = true;
+    if (!coach.planName) coach.planName = `رژیم ${coach.name}`;
+    store.save(ctx.data);
+    res.json({ coach: ownerCoach(coach, ctx.data) });
+  });
+
+  app.post('/api/coaches/:id/self/unpublish', (req, res) => {
+    const ctx = requireCoachOwner(req, res, req.params.id);
+    if (!ctx) return;
+    const coach = ctx.coach;
+    if (!coach.planFile) return res.status(400).json({ error: 'رژیمی برای فروش نیست' });
+    coach.planPublished = false;
+    store.save(ctx.data);
+    res.json({ coach: ownerCoach(coach, ctx.data) });
   });
 
   app.post('/api/coaches/:id/reviews', (req, res) => {

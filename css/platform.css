@@ -208,8 +208,143 @@
   font-weight: 700;
   color: #166534;
 }
-.own-chip[hidden], .own-pen-slot[hidden], .own-pen-fab[hidden], #own-plan-pick[hidden] {
+.own-chip[hidden], .own-pen-slot[hidden], .own-pen-fab[hidden], #own-plan-pick[hidden],
+#own-photo-btn[hidden], #own-plan-tools[hidden], #own-plan-file-mode[hidden],
+#own-plan-table-mode[hidden], #own-plan-publish[hidden], #own-plan-unpublish[hidden],
+#photo-letter[hidden] {
   display: none !important;
+}
+#own-photo-btn {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0.65rem auto 0;
+}
+#own-plan-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+}
+.own-plan-modes { margin: 0; }
+.own-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.plan-table-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 420px;
+  overflow: auto;
+  padding: 0.15rem;
+}
+.plan-day-card {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  padding: 0.7rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.plan-day-card h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--green-800, #166534);
+}
+.plan-slot-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #3f6212;
+}
+.plan-slot-field input,
+.plan-choice-row input {
+  min-height: 44px;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+  padding: 0.45rem 0.7rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  background: #fff;
+  color: #14532d;
+  box-sizing: border-box;
+}
+.plan-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.plan-choice-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
+  width: 100%;
+}
+.plan-choice-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.plan-choice-row .plan-choice-del,
+.plan-choice-add {
+  width: auto !important;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  white-space: nowrap;
+}
+.plan-or {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #166534;
+}
+.plan-choice-add {
+  align-self: stretch;
+  margin-top: 0.2rem;
+}
+.plan-preview-card {
+  margin-top: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.plan-preview-card h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #92400e;
+}
+.plan-preview-card .admin-preview {
+  margin: 0;
+  max-height: 280px;
+  background: #fff;
+  border: 1px solid #fde68a;
+}
+.plan-confirm-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #78350f;
+  cursor: pointer;
+}
+.plan-confirm-label input {
+  margin-top: 0.2rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  flex-shrink: 0;
 }
 .own-pen {
   width: 1rem;
@@ -255,6 +390,7 @@
 .own-live:focus { background: rgba(22, 163, 74, 0.12); }
 .own-live.own-empty { color: #94a3b8; }
 .coach-photo.own-live { cursor: pointer; }
+#photo-letter.own-live { cursor: pointer; }
 #diet-name.own-live { cursor: text; }
 .price-card strong, .count { color: var(--green-700); font-size: 1.15rem; }
 .coach-card { flex-direction: row; align-items: center; gap: 0.75rem; }

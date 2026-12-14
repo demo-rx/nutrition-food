@@ -21,9 +21,11 @@
       <p class="own-chip" id="own-chip" hidden>صفحهٔ خودت</p>
       <div class="photo-wrap" id="photo-wrap">
         <img class="coach-photo lg" id="photo" alt="" hidden>
+        <span class="coach-photo lg letter" id="photo-letter" hidden aria-hidden="true">؟</span>
         <span class="own-pen-fab" id="photo-pen" hidden></span>
       </div>
-      <input id="own-photo" type="file" accept="image/*" hidden>
+      <button type="button" class="btn btn-secondary" id="own-photo-btn" hidden>عکس پروفایل بگذار</button>
+      <input id="own-photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp" hidden>
       <input id="own-plan" type="file" accept=".txt,text/plain,application/pdf,image/*" hidden>
       <p class="coach-rate" id="rate"></p>
       <section class="price-card" id="diet">
@@ -35,7 +37,35 @@
           <p class="note" id="diet-buy-note">بعد از خرید فایل رژیم مال تو می‌شود. محتوای رژیم اینجا نشان داده نمی‌شود و برنامهٔ غذایی خودبه‌خود عوض نمی‌شود.</p>
         </div>
         <p class="note" id="diet-wait" hidden>رژیم این مربی هنوز منتشر نشده.</p>
-        <button type="button" class="btn btn-secondary" id="own-plan-pick" hidden>گذاشتن فایل رژیم</button>
+        <div id="own-plan-tools" hidden>
+          <p class="note" id="plan-status"></p>
+          <div class="range-switch own-plan-modes" role="tablist">
+            <button type="button" class="tab active" data-plan-mode="file">آپلود فایل</button>
+            <button type="button" class="tab" data-plan-mode="table">ساخت جدول</button>
+          </div>
+          <div id="own-plan-file-mode">
+            <button type="button" class="btn btn-secondary" id="own-plan-pick">انتخاب فایل رژیم</button>
+            <p class="note">TXT، PDF یا عکس رژیم را بگذار. اول پیش‌نویس می‌شود.</p>
+          </div>
+          <div id="own-plan-table-mode" hidden>
+            <p class="note">مثل فایل رژیم: برای هر وعده چند گزینه بنویس؛ بین گزینه‌ها «یا» می‌آید.</p>
+            <div class="plan-table-wrap" id="plan-table"></div>
+            <section class="plan-preview-card" id="plan-preview-card">
+              <h3>پیش‌نمایش رژیم</h3>
+              <p class="note">همان چیزی که ذخیره / برای فروش می‌رود:</p>
+              <pre class="admin-preview" id="plan-preview">هنوز چیزی ننوشتی.</pre>
+              <label class="plan-confirm-label">
+                <input type="checkbox" id="plan-preview-confirm">
+                پیش‌نمایش را دیدم و تأیید می‌کنم
+              </label>
+            </section>
+            <button type="button" class="btn btn-secondary" id="own-plan-save-table">ذخیره پیش‌نویس جدول</button>
+          </div>
+          <div class="own-plan-actions">
+            <button type="button" class="btn btn-primary" id="own-plan-publish">تأیید و بگذار برای فروش</button>
+            <button type="button" class="btn btn-secondary" id="own-plan-unpublish" hidden>از فروش بردار</button>
+          </div>
+        </div>
         <div class="coach-file" id="file-box" hidden></div>
         <p id="msg" class="note" hidden></p>
       </section>
@@ -61,17 +91,35 @@
       <div id="videos"></div>
     </main>
   </div>
-  <script src="js/config.js"></script>
-  <script src="js/supabase.js"></script>
+  <script src="js/config.js?v=93"></script>
+  <script src="js/supabase.js?v=93"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js"></script>
+  <script src="js/account.js?v=93"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js"></script>
+  <script src="js/coaches-api.js?v=93"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
+    const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
+    const SLOT_FA = {
+      breakfast: 'صبحانه',
+      snackAm: 'میان وعده ۱',
+      lunch: 'ناهار',
+      snackPm: 'میان وعده ۲',
+      dinner: 'شام',
+      snackNight: 'در طول روز ۲ واحد میوه',
+    };
+    const SLOT_PLACEHOLDER = {
+      breakfast: 'مثلاً املت دو تخم‌مرغ با سبزی',
+      snackAm: 'مثلاً ماست کم‌چرب و بادام',
+      lunch: 'مثلاً سینه مرغ با برنج قهوه‌ای',
+      snackPm: 'مثلاً شیر کم‌چرب',
+      dinner: 'مثلاً سوپ مرغ و سبزیجات',
+      snackNight: 'مثلاً سیب یا پرتقال',
+    };
     let reviewStars = 5;
     let isMine = false;
+    let currentCoach = null;
     function esc(value) {
       return String(value || '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -107,9 +155,150 @@
       msg.hidden = !text;
       msg.textContent = text || '';
     }
+    function emptyPlanTable() {
+      return {
+        kind: 'choices',
+        slots: Object.fromEntries(SLOT_ORDER.map((slot) => [slot, ['']])),
+      };
+    }
+    function normalizeClientPlanTable(table, { keepEmpty = false } = {}) {
+      const source = table && typeof table === 'object' ? table : {};
+      const pack = (list) => {
+        const mapped = (Array.isArray(list) ? list : [])
+          .map((item) => String(item || '').trim().slice(0, 240));
+        const cleaned = keepEmpty ? mapped : mapped.filter(Boolean);
+        return cleaned.length ? cleaned.slice(0, 12) : [''];
+      };
+      if (source.kind === 'choices' || (source.slots && !source.days)) {
+        const slots = source.slots || {};
+        return {
+          kind: 'choices',
+          slots: Object.fromEntries(SLOT_ORDER.map((slot) => [slot, pack(slots[slot])])),
+        };
+      }
+      if (Array.isArray(source.days)) {
+        return {
+          kind: 'choices',
+          slots: Object.fromEntries(SLOT_ORDER.map((slot) => {
+            const choices = [];
+            source.days.forEach((day) => {
+              const value = String(day?.slots?.[slot] || '').trim();
+              if (value && !choices.includes(value)) choices.push(value);
+            });
+            return [slot, pack(choices)];
+          })),
+        };
+      }
+      return emptyPlanTable();
+    }
+    function paintPlanTable(table) {
+      const box = document.getElementById('plan-table');
+      const source = normalizeClientPlanTable(table, { keepEmpty: true });
+      box.innerHTML = SLOT_ORDER.map((slot) => {
+        const choices = source.slots[slot] || [''];
+        return `<article class="plan-day-card" data-slot-block="${slot}">
+          <h3>${esc(SLOT_FA[slot])}:</h3>
+          <div class="plan-choice-list">
+            ${choices.map((choice, index) => `
+              ${index ? '<p class="plan-or">یا</p>' : ''}
+              <div class="plan-choice-row">
+                <input type="text" maxlength="240" data-slot="${slot}" data-i="${index}" value="${esc(choice)}" placeholder="${esc(SLOT_PLACEHOLDER[slot])}">
+                <button type="button" class="btn btn-secondary plan-choice-del" data-slot="${slot}" data-i="${index}" ${choices.length < 2 ? 'hidden' : ''}>حذف</button>
+              </div>
+            `).join('')}
+          </div>
+          <button type="button" class="btn btn-secondary plan-choice-add" data-slot="${slot}">افزودن گزینه</button>
+        </article>`;
+      }).join('');
+    }
+    function collectPlanTable() {
+      const slots = {};
+      SLOT_ORDER.forEach((slot) => {
+        const inputs = Array.from(document.querySelectorAll(`#plan-table input[data-slot="${slot}"]`));
+        slots[slot] = inputs
+          .map((input) => String(input.value || '').trim())
+          .filter(Boolean)
+          .slice(0, 12);
+      });
+      return { kind: 'choices', slots };
+    }
+    function planTableFilled(table) {
+      return SLOT_ORDER.some((slot) => (table?.slots?.[slot] || []).some((item) => String(item || '').trim()));
+    }
+    function planTableToPreviewText(table, planName) {
+      const name = String(planName || document.getElementById('diet-name')?.textContent || 'رژیم مربی').trim();
+      const lines = [name, ''];
+      let any = false;
+      SLOT_ORDER.forEach((slot) => {
+        const choices = (table?.slots?.[slot] || [])
+          .map((item) => String(item || '').trim())
+          .filter(Boolean);
+        if (!choices.length) return;
+        any = true;
+        lines.push(`${SLOT_FA[slot]}:`);
+        choices.forEach((choice, index) => {
+          if (index) lines.push('یا');
+          lines.push(choice);
+        });
+        lines.push('');
+      });
+      return any ? lines.join('\n').trim() : 'هنوز چیزی ننوشتی.';
+    }
+    function paintPlanPreview(table) {
+      const el = document.getElementById('plan-preview');
+      if (!el) return;
+      el.textContent = planTableToPreviewText(table || collectPlanTable());
+    }
+    function resetPlanConfirm() {
+      const box = document.getElementById('plan-preview-confirm');
+      if (box) box.checked = false;
+    }
+    function setPlanMode(mode) {
+      document.querySelectorAll('[data-plan-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.planMode === mode);
+      });
+      document.getElementById('own-plan-file-mode').hidden = mode !== 'file';
+      document.getElementById('own-plan-table-mode').hidden = mode !== 'table';
+      if (mode === 'table') paintPlanPreview();
+    }
+    function paintOwnPlanTools(c) {
+      const tools = document.getElementById('own-plan-tools');
+      tools.hidden = !isMine;
+      if (!isMine) return;
+      const status = document.getElementById('plan-status');
+      const publishBtn = document.getElementById('own-plan-publish');
+      const unpublishBtn = document.getElementById('own-plan-unpublish');
+      if (c.planPublished && c.planFile) {
+        status.textContent = 'رژیم الان برای فروش است.';
+        publishBtn.hidden = true;
+        unpublishBtn.hidden = false;
+      } else if (c.planFile || c.planTable) {
+        status.textContent = 'پیش‌نویس آماده است. وقتی تمام شد بگذار برای فروش.';
+        publishBtn.hidden = false;
+        unpublishBtn.hidden = true;
+      } else {
+        status.textContent = 'هنوز رژیمی نداری. فایل آپلود کن یا جدول را پر کن.';
+        publishBtn.hidden = false;
+        unpublishBtn.hidden = true;
+      }
+      const tableMode = document.getElementById('own-plan-table-mode');
+      const editingTable = tableMode && !tableMode.hidden
+        && document.querySelectorAll('#plan-table input[data-slot]').length > 0;
+      if (editingTable) {
+        paintPlanTable(snapshotPlanTableForEdit());
+      } else {
+        paintPlanTable(c.planTable || emptyPlanTable());
+      }
+      paintPlanPreview(editingTable ? collectPlanTable() : (c.planTable || emptyPlanTable()));
+    }
     async function saveOwn(extra) {
       const canSave = token() || (window.HNP_SUPA && HNP_SUPA.canEdit(id));
-      if (!isMine || !canSave) return;
+      if (!isMine) return { ok: false, error: 'این صفحه مال تو نیست' };
+      if (!canSave) {
+        const err = 'برای ذخیره عکس و رژیم با سرور لوکال وارد شو';
+        showOwnMsg(err);
+        return { ok: false, error: err };
+      }
       const body = extra instanceof FormData ? extra : new FormData();
       body.set('name', document.getElementById('title').textContent.trim());
       body.set('title', fieldValue('title'));
@@ -120,8 +309,14 @@
       body.set('planName', document.getElementById('diet-name').textContent.trim());
       body.set('videos', JSON.stringify(collectVideos()));
       const saved = await HNP_COACHES.saveOwnCoach(id, body);
-      showOwnMsg(saved.ok ? '' : (saved.error || 'ذخیره نشد'));
-      if (saved.ok && extra instanceof FormData) await load();
+      if (!saved.ok) showOwnMsg(saved.error || 'ذخیره نشد');
+      else if (saved.warning) showOwnMsg(saved.warning);
+      else showOwnMsg('');
+      if (saved.ok) {
+        if (saved.coach) currentCoach = saved.coach;
+        await load();
+      }
+      return saved;
     }
     function paintStars() {
       document.querySelectorAll('#star-pick button').forEach((btn) => {
@@ -146,8 +341,10 @@
         document.getElementById('title').textContent = 'مربی پیدا نشد';
         return;
       }
+      currentCoach = c;
       document.getElementById('title').textContent = c.name;
       const photo = document.getElementById('photo');
+      const letter = document.getElementById('photo-letter');
       photo.alt = c.name;
       const reviewAvg = c.reviews?.length
         ? Math.round((c.reviews.reduce((sum, item) => sum + item.stars, 0) / c.reviews.length) * 10) / 10
@@ -169,21 +366,37 @@
           /* keep session */
         }
       }
+      const staticHost = (() => {
+        const host = String(location.hostname || '');
+        return host.endsWith('github.io') || host.endsWith('workers.dev');
+      })();
+      const ownsPage = Boolean(c.owner || (deskId && deskId === c.id));
       isMine = Boolean(
-        deskId
-        && deskId === c.id
-        && (viewer.token || (window.HNP_SUPA && HNP_SUPA.canEdit(c.id)))
+        ownsPage
+        && (
+          viewer.token
+          || (window.HNP_SUPA && HNP_SUPA.canEdit(c.id))
+          || (staticHost && deskId && deskId === c.id)
+        )
       );
+      if (!isMine && deskId && deskId === c.id && !viewer.token && !staticHost) {
+        showOwnMsg('برای گذاشتن عکس و رژیم با سرور لوکال وارد شو (نه فقط ورود محلی).');
+      }
       if (c.photo) {
         photo.hidden = false;
         photo.src = c.photo;
+        letter.hidden = true;
       } else if (isMine) {
-        photo.hidden = false;
+        photo.hidden = true;
         photo.removeAttribute('src');
+        letter.hidden = false;
+        letter.textContent = String(c.name || 'م').trim().slice(0, 1) || 'م';
       } else {
         photo.hidden = true;
+        letter.hidden = true;
       }
       document.getElementById('own-chip').hidden = !isMine;
+      document.getElementById('own-photo-btn').hidden = !isMine;
       document.getElementById('reviews').hidden = isMine;
       document.getElementById('count').hidden = isMine;
       document.getElementById('rate').hidden = isMine;
@@ -196,6 +409,7 @@
       document.getElementById('title').contentEditable = isMine ? 'plaintext-only' : 'false';
       document.getElementById('title').classList.toggle('own-live', isMine);
       photo.classList.toggle('own-live', isMine);
+      letter.classList.toggle('own-live', isMine);
       document.getElementById('about').innerHTML = [
         `<p><strong>عنوان:</strong> ${live('title', c.title, 'مثلاً مربی تغذیه')}</p>`,
         `<p><strong>تخصص:</strong> ${live('specialty', c.specialty, 'تخصص را بنویس')}</p>`,
@@ -209,7 +423,9 @@
         });
       }
       document.getElementById('count').textContent = `${c.athleteCount} ورزشکار در حال حاضر از رژیم غذایی ${c.name} استفاده می‌کنند`;
-      document.getElementById('diet-name').textContent = c.planName || 'فایل رژیم این مربی';
+      document.getElementById('diet-name').textContent = isMine
+        ? (c.planName || 'نام رژیم را بنویس')
+        : (c.planName || 'فایل رژیم این مربی');
       const owned = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id);
       const take = document.getElementById('take');
       const wait = document.getElementById('diet-wait');
@@ -222,31 +438,32 @@
         || meUser?.coachDeskId
       );
       const showBuy = !isCoachViewer;
+      const livePlan = isMine
+        ? Boolean(c.planFile && c.planPublished)
+        : Boolean(c.planFile);
       document.getElementById('diet').hidden = !isMine && !showBuy;
-      document.getElementById('own-plan-pick').hidden = !isMine;
       document.getElementById('diet-buy').hidden = !showBuy;
-      document.getElementById('diet-head').textContent = isMine ? 'فایل رژیم' : 'خرید برنامه رژیم';
-      take.hidden = !showBuy || owned || !c.planFile;
-      document.getElementById('diet-price').hidden = !showBuy || owned || !c.planFile;
-      if (!c.planFile) {
-        wait.hidden = false;
-        wait.textContent = isMine
-          ? 'فایل رژیم را با دکمهٔ پایین بگذار. نام رژیم را با قلم عوض کن.'
-          : 'رژیم این مربی هنوز منتشر نشده.';
-        document.getElementById('diet-name').textContent = isMine
-          ? (c.planName || 'نام رژیم را بنویس')
-          : 'رژیم این مربی هنوز منتشر نشده';
+      document.getElementById('diet-head').textContent = isMine ? 'رژیم برای فروش' : 'خرید برنامه رژیم';
+      take.hidden = !showBuy || owned || !livePlan;
+      document.getElementById('diet-price').hidden = !showBuy || owned || !livePlan;
+      paintOwnPlanTools(c);
+      if (!livePlan) {
+        wait.hidden = isMine;
+        wait.textContent = 'رژیم این مربی هنوز منتشر نشده.';
+        if (!isMine) document.getElementById('diet-name').textContent = 'رژیم این مربی هنوز منتشر نشده';
       } else {
-        wait.hidden = !isMine;
-        if (isMine) wait.textContent = 'برای عوض کردن فایل رژیم دکمهٔ پایین را بزن.';
+        wait.hidden = true;
         if (showBuy && !owned) {
           take.textContent = HNP.isPremium() ? 'دریافت فایل رژیم' : 'خرید و دریافت رژیم — ۹۹٬۰۰۰ تومان';
         }
       }
       const box = document.getElementById('file-box');
-      if (owned && c.planFile && !isMine) {
+      if (owned && livePlan && !isMine) {
         box.hidden = false;
         box.innerHTML = `<p>این رژیم مال تو شد. برنامهٔ غذایی هنوز عوض نشده.</p><a class="btn btn-secondary" href="${c.planFile}" download>دانلود فایل رژیم</a><a class="btn btn-primary" href="plan.html">ببر در برنامهٔ غذایی</a>`;
+      } else if (isMine && c.planFile) {
+        box.hidden = false;
+        box.innerHTML = `<p class="note">فایل فعلی: <a href="${esc(c.planFile)}" target="_blank" rel="noopener">باز کردن</a></p>`;
       } else {
         box.hidden = true;
       }
@@ -323,28 +540,135 @@
         await load();
       }
     });
-    document.getElementById('photo').addEventListener('click', () => {
+    function pickPhoto() {
       if (isMine) document.getElementById('own-photo').click();
-    });
+    }
+    document.getElementById('photo').addEventListener('click', pickPhoto);
+    document.getElementById('photo-letter').addEventListener('click', pickPhoto);
+    document.getElementById('own-photo-btn').addEventListener('click', pickPhoto);
     document.getElementById('own-plan-pick').addEventListener('click', () => {
       document.getElementById('own-plan').click();
     });
-    document.getElementById('diet-wait').addEventListener('click', () => {
-      if (isMine) document.getElementById('own-plan').click();
+    document.querySelectorAll('[data-plan-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setPlanMode(btn.dataset.planMode));
     });
     document.getElementById('own-photo').addEventListener('change', async () => {
       const file = document.getElementById('own-photo').files[0];
       if (!file) return;
+      showOwnMsg('در حال ذخیره عکس…');
       const body = new FormData();
       body.append('photo', file);
-      await saveOwn(body);
+      const saved = await saveOwn(body);
+      if (saved.ok) showOwnMsg('عکس پروفایل ذخیره شد.');
+      document.getElementById('own-photo').value = '';
     });
     document.getElementById('own-plan').addEventListener('change', async () => {
       const file = document.getElementById('own-plan').files[0];
       if (!file) return;
+      showOwnMsg('در حال ذخیره فایل رژیم…');
       const body = new FormData();
       body.append('plan', file);
-      await saveOwn(body);
+      body.set('publish', '0');
+      const saved = await saveOwn(body);
+      if (saved.ok) showOwnMsg('فایل رژیم به‌عنوان پیش‌نویس ذخیره شد.');
+      document.getElementById('own-plan').value = '';
+    });
+    document.getElementById('own-plan-save-table').addEventListener('click', async () => {
+      paintPlanPreview();
+      const table = collectPlanTable();
+      if (!planTableFilled(table)) {
+        showOwnMsg('اول حداقل یک وعده بنویس تا پیش‌نمایش پر شود.');
+        return;
+      }
+      if (!document.getElementById('plan-preview-confirm').checked) {
+        showOwnMsg('اول پیش‌نمایش پایین را ببین و تیک تأیید را بزن.');
+        document.getElementById('plan-preview-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      showOwnMsg('در حال ذخیره جدول…');
+      const body = new FormData();
+      body.set('planTable', JSON.stringify(table));
+      body.set('publish', '0');
+      const saved = await saveOwn(body);
+      if (saved.ok) showOwnMsg('پیش‌نویس ذخیره شد. اگر آماده است بگذار برای فروش.');
+    });
+    function snapshotPlanTableForEdit() {
+      const live = { kind: 'choices', slots: {} };
+      SLOT_ORDER.forEach((slot) => {
+        const inputs = Array.from(document.querySelectorAll(`#plan-table input[data-slot="${slot}"]`));
+        live.slots[slot] = inputs.map((input) => String(input.value || '')).slice(0, 12);
+        if (!live.slots[slot].length) live.slots[slot] = [''];
+      });
+      return live;
+    }
+    document.getElementById('plan-table').addEventListener('input', () => {
+      resetPlanConfirm();
+      paintPlanPreview();
+    });
+    document.getElementById('plan-table').addEventListener('click', (event) => {
+      const add = event.target.closest('.plan-choice-add');
+      if (add) {
+        event.preventDefault();
+        const slot = add.dataset.slot;
+        const live = snapshotPlanTableForEdit();
+        if ((live.slots[slot] || []).length >= 12) return;
+        live.slots[slot].push('');
+        paintPlanTable(live);
+        resetPlanConfirm();
+        paintPlanPreview(collectPlanTable());
+        const newest = document.querySelector(`#plan-table input[data-slot="${slot}"][data-i="${live.slots[slot].length - 1}"]`);
+        if (newest) newest.focus();
+        return;
+      }
+      const del = event.target.closest('.plan-choice-del');
+      if (del) {
+        event.preventDefault();
+        const slot = del.dataset.slot;
+        const index = Number(del.dataset.i);
+        const live = snapshotPlanTableForEdit();
+        live.slots[slot].splice(index, 1);
+        if (!live.slots[slot].length) live.slots[slot] = [''];
+        paintPlanTable(live);
+        resetPlanConfirm();
+        paintPlanPreview(collectPlanTable());
+      }
+    });
+    document.getElementById('own-plan-publish').addEventListener('click', async () => {
+      const tableMode = document.getElementById('own-plan-table-mode');
+      const usingTable = tableMode && !tableMode.hidden;
+      if (usingTable) {
+        paintPlanPreview();
+        const table = collectPlanTable();
+        if (!planTableFilled(table) && !currentCoach?.planFile) {
+          showOwnMsg('اول صبحانه و بقیهٔ وعده‌ها را بنویس تا در پیش‌نمایش ببینی.');
+          return;
+        }
+        if (planTableFilled(table) && !document.getElementById('plan-preview-confirm').checked) {
+          showOwnMsg('پیش‌نمایش را بخوان (مثلاً صبحانه چه نوشتی) و تیک تأیید را بزن.');
+          document.getElementById('plan-preview-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (planTableFilled(table)) {
+          const body = new FormData();
+          body.set('planTable', JSON.stringify(table));
+          body.set('publish', '1');
+          const saved = await saveOwn(body);
+          showOwnMsg(saved.ok ? 'رژیم برای فروش گذاشته شد.' : (saved.error || 'انتشار نشد'));
+          return;
+        }
+      }
+      if (!currentCoach?.planFile && !currentCoach?.planTable) {
+        showOwnMsg('اول فایل یا جدول رژیم را آماده کن.');
+        return;
+      }
+      const published = await HNP_COACHES.setOwnPlanSale(id, true);
+      showOwnMsg(published.ok ? 'رژیم برای فروش گذاشته شد.' : (published.error || 'انتشار نشد'));
+      if (published.ok) await load();
+    });
+    document.getElementById('own-plan-unpublish').addEventListener('click', async () => {
+      const done = await HNP_COACHES.setOwnPlanSale(id, false);
+      showOwnMsg(done.ok ? 'رژیم از فروش برداشته شد.' : (done.error || 'انجام نشد'));
+      if (done.ok) await load();
     });
     document.addEventListener('focusin', (event) => {
       const el = event.target.closest('.own-live');
@@ -394,6 +718,6 @@
       }
     });
   </script>
-  <script src="js/feedback.js"></script>
+  <script src="js/feedback.js?v=93"></script>
 </body>
 </html>

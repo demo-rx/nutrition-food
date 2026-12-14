@@ -136,35 +136,107 @@
     return fromRow(row) || { id, name: String(name || '').trim() || 'مربی' };
   }
 
+  function fileToDataUrl(file, maxSide = 720, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      if (!file || typeof file === 'string') {
+        resolve('');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('خواندن عکس نشد'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('عکس خراب است'));
+        img.onload = () => {
+          const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+          const width = Math.max(1, Math.round((img.width || 1) * scale));
+          const height = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function saveCoach(id, form) {
     const editKey = editMap()[id];
-    if (!editKey) return { ok: false, error: 'این مرورگر اجازهٔ ویرایش این مربی را ندارد' };
+    if (!editKey) {
+      return { ok: false, error: 'این مرورگر اجازهٔ ویرایش این مربی را ندارد. یک‌بار از همین مرورگر به‌عنوان مربی ثبت‌نام کن.' };
+    }
     let videos = [];
     try {
       videos = JSON.parse(form.get('videos') || '[]');
     } catch {
       videos = [];
     }
-    const { response } = await request(`/rest/v1/coaches?id=eq.${encodeURIComponent(id)}`, {
+    const payload = {
+      name: form.get('name') || '',
+      title: form.get('title') || '',
+      specialty: form.get('specialty') || '',
+      style: form.get('style') || '',
+      audience: form.get('audience') || '',
+      bio: form.get('bio') || '',
+      plan_name: form.get('planName') || '',
+      videos,
+    };
+    const photoFile = form.get('photo');
+    if (photoFile && typeof photoFile !== 'string' && photoFile.size) {
+      try {
+        payload.photo = await fileToDataUrl(photoFile);
+      } catch (err) {
+        return { ok: false, error: err.message || 'عکس ذخیره نشد' };
+      }
+    }
+    const planTableRaw = form.get('planTable');
+    if (planTableRaw) {
+      try {
+        const table = JSON.parse(String(planTableRaw));
+        const lines = [String(form.get('planName') || payload.plan_name || 'رژیم مربی').trim(), ''];
+        const labels = {
+          breakfast: 'صبحانه',
+          snackAm: 'میان وعده ۱',
+          lunch: 'ناهار',
+          snackPm: 'میان وعده ۲',
+          dinner: 'شام',
+          snackNight: 'در طول روز 2 واحد میوه',
+        };
+        ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'].forEach((slot) => {
+          const choices = (table?.slots?.[slot] || []).map((item) => String(item || '').trim()).filter(Boolean);
+          if (!choices.length) return;
+          lines.push(`${labels[slot]}:`);
+          choices.forEach((choice, index) => {
+            if (index) lines.push('یا');
+            lines.push(choice);
+          });
+          lines.push('');
+        });
+        const text = lines.join('\n').trim() + '\n';
+        payload.plan_file = `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`;
+      } catch {
+        /* ignore bad table */
+      }
+    }
+    const { response, data } = await request(`/rest/v1/coaches?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Prefer: 'return=representation',
         'x-edit-key': editKey,
       },
-      body: JSON.stringify({
-        name: form.get('name') || '',
-        title: form.get('title') || '',
-        specialty: form.get('specialty') || '',
-        style: form.get('style') || '',
-        audience: form.get('audience') || '',
-        bio: form.get('bio') || '',
-        plan_name: form.get('planName') || '',
-        videos,
-      }),
+      body: JSON.stringify(payload),
     });
-    if (!response.ok) return { ok: false, error: 'ذخیره نشد' };
-    return { ok: true };
+    if (!response.ok) {
+      const message = String(data?.message || data?.error || data?.hint || '');
+      return { ok: false, error: message || 'ذخیره نشد' };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return { ok: true, coach: fromRow(row) };
   }
 
   window.HNP_SUPA = {

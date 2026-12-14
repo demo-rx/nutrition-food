@@ -20,6 +20,7 @@
     <main class="pad">
       <p class="note" id="desk-hint">با اکانت خودت فقط ورزشکارهای خودت را می‌بینی. نام را بنویس و از فهرست انتخاب کن.</p>
       <p class="note" id="coach-self" hidden></p>
+      <p class="note" id="coach-page-link" hidden></p>
       <label class="lookup" id="coach-field" hidden>مربی
         <input id="coach-lookup" type="search" placeholder="نام مربی را بنویس" autocomplete="off">
         <div id="coach-menu" class="lookup-menu" hidden></div>
@@ -207,6 +208,7 @@
       const athletes = data.athletes || [];
       const coachField = document.getElementById('coach-field');
       const coachSelf = document.getElementById('coach-self');
+      const pageLink = document.getElementById('coach-page-link');
       const hint = document.getElementById('desk-hint');
       const coachInput = document.getElementById('coach-lookup');
       const athleteInput = document.getElementById('athlete-lookup');
@@ -214,6 +216,7 @@
       if (data.admin) {
         coachField.hidden = false;
         coachSelf.hidden = true;
+        pageLink.hidden = true;
         hint.textContent = 'ادمین می‌تواند مربی را عوض کند. ورزشکار را از فهرست همان مربی انتخاب کن.';
         const coach = (data.coaches || []).find((item) => item.id === coachId);
         if (document.activeElement !== coachInput && coach) coachInput.value = coach.name;
@@ -223,6 +226,13 @@
         coachSelf.textContent = data.coach?.name
           ? `میز کار تو: ${data.coach.name}`
           : 'میز کار مربی';
+        const ownId = data.coach?.id || coachId || (HNP.currentUser() || {}).coachDeskId || '';
+        if (ownId) {
+          pageLink.hidden = false;
+          pageLink.innerHTML = `<a href="coach.html?id=${encodeURIComponent(ownId)}">صفحهٔ عمومی خودت — عکس پروفایل و رژیم برای فروش</a>`;
+        } else {
+          pageLink.hidden = true;
+        }
         if (data.staticHost) {
           hint.textContent = athletes.length
             ? `${athletes.length} ورزشکار داری. نام را بنویس و گزارش هفته یا ماه را ببین.`

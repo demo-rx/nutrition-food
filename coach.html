@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=96">
-  <link rel="stylesheet" href="css/platform.css?v=96">
+  <link rel="stylesheet" href="css/platform.css?v=97">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -76,6 +76,18 @@
         <div class="coach-file" id="file-box" hidden></div>
         <p id="msg" class="note" hidden></p>
       </section>
+      <section class="price-card" id="sport">
+        <h2 id="sport-head">خرید برنامه ورزشی</h2>
+        <p id="sport-name"></p>
+        <div id="sport-buy">
+          <strong id="sport-price">۱۲۹٬۰۰۰ تومان</strong>
+          <button type="button" class="btn btn-primary" id="take-sport">خرید و دریافت برنامه ورزشی</button>
+          <p class="note" id="sport-buy-note">بعد از خرید فایل برنامه ورزشی مال تو می‌شود.</p>
+        </div>
+        <p class="note" id="sport-wait" hidden>برنامه ورزشی این مربی هنوز منتشر نشده.</p>
+        <div class="coach-file" id="sport-file-box" hidden></div>
+        <p id="sport-msg" class="note" hidden></p>
+      </section>
       <p id="count" class="count"></p>
       <div class="ad-slot" data-slot="coach-banner"></div>
       <section class="price-card" id="reviews">
@@ -99,9 +111,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=96"></script>
+  <script src="js/account.js?v=97"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=96"></script>
+  <script src="js/coaches-api.js?v=97"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -451,7 +463,8 @@
       document.getElementById('diet-name').textContent = isMine
         ? (c.planName || 'نام رژیم را بنویس')
         : (c.planName || 'فایل رژیم این مربی');
-      const owned = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id);
+      const ownedDiet = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && (item.kind || 'diet') === 'diet');
+      const ownedSport = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && item.kind === 'sport');
       const take = document.getElementById('take');
       const wait = document.getElementById('diet-wait');
       const isCoachViewer = Boolean(
@@ -466,14 +479,17 @@
       const livePlan = isMine
         ? Boolean(c.planFile && c.planPublished)
         : Boolean(c.planFile);
+      const liveSport = isMine
+        ? Boolean(c.sportPlanFile && c.sportPlanPublished)
+        : Boolean(c.sportPlanFile);
       document.getElementById('diet').hidden = !isMine && !showBuy;
       document.getElementById('diet-buy').hidden = !showBuy;
       const dietHead = document.getElementById('diet-head');
       dietHead.hidden = isMine;
       dietHead.textContent = isMine ? '' : 'خرید برنامه رژیم';
-      take.hidden = !showBuy || owned || !livePlan;
+      take.hidden = !showBuy || ownedDiet || !livePlan;
       const priceLabel = formatPlanPrice(c.planPrice ?? 99000);
-      document.getElementById('diet-price').hidden = !showBuy || owned || !livePlan;
+      document.getElementById('diet-price').hidden = !showBuy || ownedDiet || !livePlan;
       document.getElementById('diet-price').textContent = priceLabel;
       paintOwnPlanTools(c);
       if (!livePlan) {
@@ -482,12 +498,12 @@
         if (!isMine) document.getElementById('diet-name').textContent = 'رژیم این مربی هنوز منتشر نشده';
       } else {
         wait.hidden = true;
-        if (showBuy && !owned) {
+        if (showBuy && !ownedDiet) {
           take.textContent = HNP.isPremium() ? 'دریافت فایل رژیم' : `خرید و دریافت رژیم — ${priceLabel}`;
         }
       }
       const box = document.getElementById('file-box');
-      if (owned && livePlan && !isMine) {
+      if (ownedDiet && livePlan && !isMine) {
         box.hidden = false;
         box.innerHTML = `<p>این رژیم مال تو شد. برنامهٔ غذایی هنوز عوض نشده.</p><a class="btn btn-secondary" href="${c.planFile}" download>دانلود فایل رژیم</a><a class="btn btn-primary" href="plan.html">ببر در برنامهٔ غذایی</a>`;
       } else if (isMine && c.planFile) {
@@ -495,6 +511,40 @@
         box.innerHTML = `<p class="note">فایل فعلی: <a href="${esc(c.planFile)}" target="_blank" rel="noopener">باز کردن</a></p>`;
       } else {
         box.hidden = true;
+      }
+
+      const sportCard = document.getElementById('sport');
+      const sportBuy = document.getElementById('sport-buy');
+      const sportHead = document.getElementById('sport-head');
+      const takeSport = document.getElementById('take-sport');
+      const sportWait = document.getElementById('sport-wait');
+      const sportBox = document.getElementById('sport-file-box');
+      const sportPriceLabel = formatPlanPrice(c.sportPlanPrice ?? 129000);
+      sportCard.hidden = isMine || !showBuy;
+      sportHead.hidden = false;
+      sportBuy.hidden = !showBuy;
+      document.getElementById('sport-name').textContent = liveSport
+        ? (c.sportPlanName || 'برنامه ورزشی این مربی')
+        : 'برنامه ورزشی این مربی هنوز منتشر نشده';
+      takeSport.hidden = !showBuy || ownedSport || !liveSport;
+      document.getElementById('sport-price').hidden = !showBuy || ownedSport || !liveSport;
+      document.getElementById('sport-price').textContent = sportPriceLabel;
+      if (!liveSport) {
+        sportWait.hidden = false;
+        sportWait.textContent = 'برنامه ورزشی این مربی هنوز منتشر نشده.';
+      } else {
+        sportWait.hidden = true;
+        if (showBuy && !ownedSport) {
+          takeSport.textContent = HNP.isPremium()
+            ? 'دریافت فایل برنامه ورزشی'
+            : `خرید و دریافت برنامه ورزشی — ${sportPriceLabel}`;
+        }
+      }
+      if (ownedSport && liveSport && !isMine) {
+        sportBox.hidden = false;
+        sportBox.innerHTML = `<p>این برنامه ورزشی مال تو شد.</p><a class="btn btn-secondary" href="${esc(c.sportPlanFile)}" download>دانلود برنامه ورزشی</a>`;
+      } else {
+        sportBox.hidden = true;
       }
       const videoCards = (c.videos || []).map((v, i) => `
         <div class="video-card">
@@ -523,13 +573,14 @@
     }
     async function claimDiet() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
-      if (HNP.ownedPlans().some((item) => item.coachId === id)) return;
+      if (HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) return;
       const msg = document.getElementById('msg');
       const coach = await HNP_COACHES.getCoach(id);
       const claimed = await HNP_COACHES.claimCoach(id, token());
       if (claimed.ok && coach?.planFile) {
         HNP.addOwnedPlan({
           coachId: coach.id,
+          kind: 'diet',
           name: coach.planName || 'رژیم مربی',
           coachName: coach.name,
           file: coach.planFile,
@@ -538,6 +589,31 @@
       msg.hidden = false;
       msg.textContent = claimed.ok
         ? 'خرید انجام شد. فایل رژیم پیش تو ماند و برنامهٔ غذایی عوض نشد.'
+        : (claimed.error || 'خرید ثبت نشد');
+      await load();
+    }
+    async function claimSport() {
+      if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) return;
+      if (!HNP.isLoggedIn() || !token()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      const msg = document.getElementById('sport-msg');
+      const coach = await HNP_COACHES.getCoach(id);
+      const claimed = await HNP_COACHES.claimSportPlan(id, token());
+      if (claimed.ok && coach?.sportPlanFile) {
+        HNP.addOwnedPlan({
+          coachId: coach.id,
+          kind: 'sport',
+          name: coach.sportPlanName || 'برنامه ورزشی مربی',
+          coachName: coach.name,
+          file: coach.sportPlanFile,
+        });
+      }
+      msg.hidden = false;
+      msg.textContent = claimed.ok
+        ? 'خرید انجام شد. فایل برنامه ورزشی پیش تو ماند.'
         : (claimed.error || 'خرید ثبت نشد');
       await load();
     }
@@ -732,7 +808,7 @@
     });
     document.getElementById('take').addEventListener('click', async () => {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
-      if (HNP.ownedPlans().some((item) => item.coachId === id)) return;
+      if (HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) return;
       if (!HNP.isLoggedIn()) {
         location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
         return;
@@ -743,10 +819,23 @@
       }
       await claimDiet();
     });
+    document.getElementById('take-sport').addEventListener('click', async () => {
+      if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) return;
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      if (!HNP.isPremium()) {
+        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      await claimSport();
+    });
     load().then(() => {
       if (new URLSearchParams(location.search).get('bought') === '1' && HNP.isPremium()) {
         history.replaceState({}, '', 'coach.html?id=' + encodeURIComponent(id));
-        if (!HNP.ownedPlans().some((item) => item.coachId === id)) claimDiet();
+        if (!HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) claimDiet();
       }
     });
   </script>

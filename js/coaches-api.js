@@ -45,11 +45,13 @@
       ...coach,
       photo: /^data:/i.test(photo) ? photo : publicAsset(photo),
       planFile: publicAsset(coach.planFile),
+      sportPlanFile: publicAsset(coach.sportPlanFile),
       videos: Array.isArray(coach.videos) ? coach.videos : [],
       reviews: Array.isArray(coach.reviews) ? coach.reviews : [],
       athleteCount: Number(coach.athleteCount) || 0,
       owner: Boolean(coach.owner),
       planPublished: Boolean(coach.planPublished || coach.planFile),
+      sportPlanPublished: Boolean(coach.sportPlanPublished || coach.sportPlanFile),
       planTable: coach.planTable || null,
       planPrice: (() => {
         if (Number(coach.planPrice) > 0) return Number(coach.planPrice);
@@ -59,6 +61,8 @@
         } catch { /* ignore */ }
         return 99000;
       })(),
+      sportPlanPrice: Number(coach.sportPlanPrice) > 0 ? Number(coach.sportPlanPrice) : 129000,
+      sportPlanName: coach.sportPlanName || '',
     };
   }
 
@@ -177,6 +181,69 @@
     }
   }
 
+  async function claimSportPlan(id, token) {
+    if (isStaticHost() || !token) return { ok: true, static: true };
+    try {
+      const response = await fetch(`${apiBase()}/api/me/coach/sport`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ coachId: id }),
+      });
+      const data = await readJson(response);
+      if (response.ok) return { ok: true, ...data };
+      return { ok: false, error: data?.error || 'خرید ثبت نشد' };
+    } catch {
+      return { ok: true, static: true };
+    }
+  }
+
+  async function selectCoach(id, token) {
+    const coachId = String(id || '').trim();
+    if (!coachId) return { ok: false, error: 'مربی مشخص نیست' };
+    if (isStaticHost() || !token) {
+      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
+      return { ok: true, static: true };
+    }
+    try {
+      const response = await fetch(`${apiBase()}/api/me/coach/select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ coachId }),
+      });
+      const data = await readJson(response);
+      if (response.ok) {
+        if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
+        return { ok: true };
+      }
+      return { ok: false, error: data?.error || 'انتخاب ثبت نشد' };
+    } catch {
+      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
+      return { ok: true, static: true };
+    }
+  }
+
+  async function clearCoach(token) {
+    if (isStaticHost() || !token) {
+      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
+      return { ok: true, static: true };
+    }
+    try {
+      const response = await fetch(`${apiBase()}/api/me/coach/clear`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await readJson(response);
+      if (response.ok) {
+        if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
+        return { ok: true };
+      }
+      return { ok: false, error: data?.error || 'غیرفعال نشد' };
+    } catch {
+      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
+      return { ok: true, static: true };
+    }
+  }
+
   function rememberLocalPhoto(id, photo) {
     if (!id || !photo) return;
     try {
@@ -289,6 +356,9 @@
     getCoach,
     postReview,
     claimCoach,
+    claimSportPlan,
+    selectCoach,
+    clearCoach,
     saveOwnCoach,
     setOwnPlanSale,
     publicAsset,

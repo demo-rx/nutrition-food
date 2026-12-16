@@ -106,9 +106,29 @@ const HNP = (() => {
       admin,
       premium: Boolean(session.premium || user.premium || session.subscriptionUntil),
       subscriptionUntil: session.subscriptionUntil || user.subscriptionUntil || null,
+      coachId: session.coachId || user.coachId || null,
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
       profile: session.profile || user.profile || {},
     };
+  }
+
+  function setMyCoach(coachId) {
+    const session = getSession();
+    if (!session?.email) return null;
+    const id = String(coachId || '').trim() || null;
+    const changed = String(session.coachId || '') !== String(id || '');
+    const next = { ...session, coachId: id };
+    if (changed) next.planTaken = false;
+    writeJson(SESSION_KEY, next);
+    const users = getUsers();
+    const key = normalizeEmail(session.email);
+    if (users[key]) {
+      const patch = { ...users[key], coachId: id };
+      if (changed) patch.planTaken = false;
+      users[key] = patch;
+      writeJson(USERS_KEY, users);
+    }
+    return currentUser();
   }
 
   function isLoggedIn() {
@@ -1014,9 +1034,13 @@ const HNP = (() => {
   }
 
   function addOwnedPlan(plan) {
-    const list = ownedPlans().filter((item) => item.coachId !== plan.coachId);
+    const kind = plan.kind || 'diet';
+    const list = ownedPlans().filter(
+      (item) => !(item.coachId === plan.coachId && (item.kind || 'diet') === kind)
+    );
     list.unshift({
       coachId: plan.coachId,
+      kind,
       name: plan.name,
       coachName: plan.coachName,
       file: plan.file,
@@ -1334,6 +1358,7 @@ const HNP = (() => {
     rangeCompliance,
     planBurndown,
     currentUser,
+    setMyCoach,
     displayName,
     getProfile,
     saveProfile,

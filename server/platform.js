@@ -80,6 +80,10 @@ function isPlanLive(coach) {
   return Boolean(coach?.planFile) && coach.planPublished !== false;
 }
 
+function isSportPlanLive(coach) {
+  return Boolean(coach?.sportPlanFile) && coach.sportPlanPublished !== false;
+}
+
 const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
 const SLOT_FA = {
   breakfast: 'صبحانه',
@@ -163,6 +167,7 @@ function normalizePlanPrice(value) {
 
 function publicCoach(coach, data) {
   const live = isPlanLive(coach);
+  const sportLive = isSportPlanLive(coach);
   return {
     id: coach.id,
     name: coach.name,
@@ -177,6 +182,9 @@ function publicCoach(coach, data) {
     planName: live ? (coach.planName || '') : '',
     planFile: live ? coach.planFile : '',
     planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
+    sportPlanName: sportLive ? (coach.sportPlanName || '') : '',
+    sportPlanFile: sportLive ? coach.sportPlanFile : '',
+    sportPlanPrice: normalizePlanPrice(coach.sportPlanPrice ?? 129000),
     athleteCount: store.athleteCount(data, coach.id),
     reviews: publicReviews(coach),
   };
@@ -191,6 +199,10 @@ function ownerCoach(coach, data) {
     planPublished: isPlanLive(coach),
     planTable: coach.planTable || null,
     planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
+    sportPlanName: coach.sportPlanName || '',
+    sportPlanFile: coach.sportPlanFile || '',
+    sportPlanPublished: isSportPlanLive(coach),
+    sportPlanPrice: normalizePlanPrice(coach.sportPlanPrice ?? 129000),
   };
 }
 
@@ -560,6 +572,36 @@ function mountPlatform(app) {
     res.json({ user: store.publicUser(ctx.user) });
   });
 
+  app.post('/api/me/coach/select', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') {
+      return res.status(403).json({ error: 'انتخاب مربی فقط برای ورزشکار است' });
+    }
+    if (ctx.user.coachId) {
+      return res.status(409).json({ error: 'فقط یک مربی می‌توانی انتخاب کنی' });
+    }
+    const coachId = String(req.body.coachId || '');
+    const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
+    if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    ctx.user.coachId = coachId;
+    ctx.user.planTaken = false;
+    store.save(ctx.data);
+    res.json({ user: store.publicUser(ctx.user) });
+  });
+
+  app.post('/api/me/coach/clear', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') {
+      return res.status(403).json({ error: 'فقط ورزشکار می‌تواند مربی را غیرفعال کند' });
+    }
+    ctx.user.coachId = null;
+    ctx.user.planTaken = false;
+    store.save(ctx.data);
+    res.json({ user: store.publicUser(ctx.user) });
+  });
+
   app.post('/api/me/coach', (req, res) => {
     const ctx = authUser(req);
     if (!ctx) return res.status(401).json({ error: 'وارد شو' });
@@ -580,6 +622,36 @@ function mountPlatform(app) {
     ctx.user.planTaken = true;
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user), athleteCount: store.athleteCount(ctx.data, coachId) });
+  });
+
+  app.post('/api/me/coach/sport', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const coachId = String(req.body.coachId || '');
+    const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
+    if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    if (!isSportPlanLive(coach)) {
+      return res.status(404).json({ error: 'برنامه ورزشی این مربی هنوز منتشر نشده' });
+    }
+    const email = String(ctx.user.email || '').trim().toLowerCase();
+    if (ctx.user.role === 'coach') {
+      return res.status(403).json({ error: 'خرید برنامه ورزشی فقط برای ورزشکار است' });
+    }
+    if (email && String(coach.accountEmail || '').trim().toLowerCase() === email) {
+      return res.status(403).json({ error: 'برنامه صفحهٔ خودت را نمی‌خری' });
+    }
+    const owned = ctx.user.ownedSport && typeof ctx.user.ownedSport === 'object' ? ctx.user.ownedSport : {};
+    if (owned[coachId]) {
+      return res.status(409).json({ error: 'این برنامه ورزشی را قبلاً خریدی' });
+    }
+    ctx.user.ownedSport = { ...owned, [coachId]: true };
+    if (!ctx.user.coachId) ctx.user.coachId = coachId;
+    store.save(ctx.data);
+    res.json({
+      user: store.publicUser(ctx.user),
+      sportPlanFile: coach.sportPlanFile,
+      sportPlanName: coach.sportPlanName || '',
+    });
   });
 
   app.put('/api/me/bundle', (req, res) => {

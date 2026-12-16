@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربیان | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/platform.css">
+  <link rel="stylesheet" href="css/platform.css?v=coach-rank9">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -18,33 +18,300 @@
     </header>
     <main class="pad">
       <div class="ad-slot" data-slot="home-banner"></div>
-      <div id="list"></div>
+      <p class="note" id="pick-msg" hidden></p>
+      <section id="mine-slot" class="coach-mine-slot" hidden></section>
+      <div class="lookup coach-search-wrap">
+        <input id="coach-search" type="search" placeholder="نام یا تخصص مربی را بنویس" autocomplete="off" aria-label="جستجوی مربی">
+      </div>
+      <section id="rank-slot" class="coach-rank-slot"></section>
+      <nav id="pager" class="coach-pager" hidden aria-label="صفحه مربیان">
+        <button type="button" id="page-prev" class="coach-page-btn" aria-label="صفحه قبل" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9.29 6.71a1 1 0 0 1 1.42 0L15 11l-4.29 4.29a1 1 0 1 1-1.42-1.42L12.17 11 9.29 8.13a1 1 0 0 1 0-1.42z"/></svg>
+        </button>
+        <span id="page-label" class="coach-page-label"></span>
+        <button type="button" id="page-next" class="coach-page-btn" aria-label="صفحه بعد">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M14.71 6.71a1 1 0 0 0-1.42 0L9 11l4.29 4.29a1 1 0 0 0 1.42-1.42L11.83 11l2.88-2.87a1 1 0 0 0 0-1.42z"/></svg>
+        </button>
+      </nav>
     </main>
   </div>
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/ads.js?v=2"></script>
   <script src="js/coaches-api.js"></script>
   <script>
-    HNP_COACHES.listCoaches().then((coaches) => {
-      const box = document.getElementById('list');
-      if (!coaches.length) {
-        box.innerHTML = '<p class="note">مربی برای نمایش نیست.</p>';
+    const PAGE_SIZE = 4;
+    let ranked = [];
+    let page = 0;
+
+    const mineSlot = document.getElementById('mine-slot');
+    const rankSlot = document.getElementById('rank-slot');
+    const pager = document.getElementById('pager');
+    const pagePrev = document.getElementById('page-prev');
+    const pageNext = document.getElementById('page-next');
+    const pageLabel = document.getElementById('page-label');
+    const pickMsg = document.getElementById('pick-msg');
+    const searchInput = document.getElementById('coach-search');
+
+    function esc(value) {
+      return String(value || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function myCoachId() {
+      return String((HNP.currentUser() || {}).coachId || '');
+    }
+
+    function isAthleteViewer() {
+      const user = HNP.currentUser();
+      if (!user) return false;
+      if (user.admin) return false;
+      if (user.role === 'coach' || user.coachDeskId) return false;
+      return true;
+    }
+
+    function ratingOf(c) {
+      const n = Number(c.rating);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function starsHtml(rating) {
+      const n = Number(rating);
+      if (!Number.isFinite(n) || n <= 0) {
+        return '<span class="coach-stars" aria-label="بدون امتیاز">☆☆☆☆☆</span>';
+      }
+      const filled = Math.max(0, Math.min(5, Math.round(n)));
+      const full = '★'.repeat(filled);
+      const empty = '☆'.repeat(5 - filled);
+      return `<span class="coach-stars" aria-label="${filled} از ۵ ستاره">${full}${empty}</span>`;
+    }
+
+    function showPickMsg(text, bad) {
+      pickMsg.hidden = !text;
+      pickMsg.textContent = text || '';
+      pickMsg.classList.toggle('is-bad', Boolean(bad));
+    }
+
+    function cardHtml(c, opts) {
+      const { selected, rank, mine } = opts;
+      const canPick = isAthleteViewer();
+      const locked = Boolean(myCoachId());
+      let pickBtn = '';
+      if (canPick) {
+        if (selected) {
+          pickBtn = `
+            <button type="button" class="btn coach-mini-btn coach-selected-btn" disabled>انتخاب شده</button>
+            <button type="button" class="btn coach-mini-btn coach-clear-btn" data-clear="1">انصراف</button>
+          `;
+        } else if (locked) {
+          pickBtn = `<button type="button" class="btn btn-primary coach-mini-btn coach-pick-btn" disabled>انتخاب مربی</button>`;
+        } else {
+          pickBtn = `<button type="button" class="btn btn-primary coach-mini-btn coach-pick-btn" data-pick="${esc(c.id)}">انتخاب مربی</button>`;
+        }
+      }
+      const rankBadge = rank
+        ? `<span class="coach-rank-badge">رتبه ${rank}</span>`
+        : '';
+      return `
+        <article class="coach-card coach-card-link ${mine ? 'is-my-coach' : ''}" data-id="${esc(c.id)}" data-href="coach.html?id=${encodeURIComponent(c.id)}" role="link" tabindex="0">
+          <img class="coach-photo" src="${esc(c.photo || '')}" alt="">
+          <span class="coach-copy">
+            ${rankBadge}
+            <strong>${esc(c.name)}${mine ? ' · مربی تو' : ''}</strong>
+            <span class="coach-rate">${starsHtml(c.rating)} <span class="coach-rate-num">${esc(c.rating || '—')}</span></span>
+            <span>${esc(c.specialty || c.title || '')}</span>
+            <em>${esc(c.athleteCount || 0)} ورزشکار الان از رژیم غذایی این مربی استفاده می‌کنند</em>
+            <span class="coach-card-actions">${pickBtn}</span>
+          </span>
+        </article>
+      `;
+    }
+
+    function openCoachPage(card) {
+      const href = card && card.getAttribute('data-href');
+      if (href) location.href = href;
+    }
+
+    function searchQuery() {
+      return String(searchInput.value || '').trim().toLowerCase();
+    }
+
+    function matchesSearch(c) {
+      const q = searchQuery();
+      if (!q) return true;
+      const blob = [c.name, c.specialty, c.title, c.style].filter(Boolean).join(' ').toLowerCase();
+      return blob.includes(q);
+    }
+
+    function renderMine() {
+      const id = myCoachId();
+      const mine = ranked.find((c) => c.id === id);
+      if (!mine || !matchesSearch(mine)) {
+        mineSlot.hidden = true;
+        mineSlot.innerHTML = '';
         return;
       }
-      box.innerHTML = coaches.map((c) => `
-        <a class="coach-card" href="coach.html?id=${encodeURIComponent(c.id)}">
-          <img class="coach-photo" src="${c.photo || ''}" alt="">
-          <span class="coach-copy">
-            <strong>${c.name}</strong>
-            <span class="coach-rate">★ ${c.rating || '—'}</span>
-            <span>${c.specialty || c.title}</span>
-            <em>${c.athleteCount} ورزشکار الان از رژیم غذایی این مربی استفاده می‌کنند</em>
-          </span>
-        </a>
-      `).join('');
+      mineSlot.hidden = false;
+      mineSlot.innerHTML = cardHtml(mine, { selected: true, mine: true, rank: 0 });
+    }
+
+    function othersList() {
+      const id = myCoachId();
+      return ranked.filter((c) => c.id !== id && matchesSearch(c));
+    }
+
+    function pageCount() {
+      return Math.max(1, Math.ceil(othersList().length / PAGE_SIZE));
+    }
+
+    function renderRankPage() {
+      const others = othersList();
+      const totalPages = Math.max(1, Math.ceil(others.length / PAGE_SIZE) || 1);
+      if (page >= totalPages) page = Math.max(0, totalPages - 1);
+      const start = page * PAGE_SIZE;
+      const slice = others.slice(start, start + PAGE_SIZE);
+
+      if (!ranked.length) {
+        rankSlot.innerHTML = '<p class="note">مربی برای نمایش نیست.</p>';
+        pager.hidden = true;
+        return;
+      }
+
+      if (!slice.length && searchQuery()) {
+        rankSlot.innerHTML = '<p class="note">مربی با این جستجو پیدا نشد.</p>';
+      } else if (!slice.length && !myCoachId()) {
+        rankSlot.innerHTML = '<p class="note">مربی برای نمایش نیست.</p>';
+      } else if (!slice.length) {
+        rankSlot.innerHTML = '<p class="note">مربی دیگری در این صفحه نیست.</p>';
+      } else {
+        rankSlot.innerHTML = slice.map((c) => {
+          const rank = ranked.findIndex((x) => x.id === c.id) + 1;
+          return cardHtml(c, { selected: false, mine: false, rank });
+        }).join('');
+      }
+
+      const showPager = others.length > PAGE_SIZE;
+      pager.hidden = !showPager;
+      if (showPager) {
+        pageLabel.textContent = `${page + 1} / ${totalPages}`;
+        pagePrev.hidden = page <= 0;
+        pageNext.hidden = page >= totalPages - 1;
+      }
+    }
+
+    function renderAll() {
+      renderMine();
+      renderRankPage();
+    }
+
+    async function pickCoach(id) {
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coaches.html');
+        return;
+      }
+      if (!isAthleteViewer()) {
+        showPickMsg('انتخاب مربی فقط برای ورزشکار است.', true);
+        return;
+      }
+      if (myCoachId()) {
+        showPickMsg('فقط یک مربی می‌توانی انتخاب کنی.', true);
+        return;
+      }
+      const token = (HNP.currentUser() || {}).token || '';
+      showPickMsg('در حال ثبت انتخاب…');
+      const result = await HNP_COACHES.selectCoach(id, token);
+      if (!result.ok) {
+        showPickMsg(result.error || 'انتخاب ثبت نشد', true);
+        return;
+      }
+      showPickMsg('مربی انتخاب شد.');
+      page = 0;
+      renderAll();
+    }
+
+    async function clearMyCoach() {
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coaches.html');
+        return;
+      }
+      if (!myCoachId()) return;
+      const token = (HNP.currentUser() || {}).token || '';
+      showPickMsg('در حال انصراف…');
+      const result = await HNP_COACHES.clearCoach(token);
+      if (!result.ok) {
+        showPickMsg(result.error || 'انصراف ثبت نشد', true);
+        return;
+      }
+      showPickMsg('انصراف ثبت شد. می‌توانی دوباره انتخاب کنی.');
+      page = 0;
+      renderAll();
+    }
+
+    function onCardAreaClick(event) {
+      if (event.target.closest('[data-clear]')) {
+        event.preventDefault();
+        clearMyCoach();
+        return;
+      }
+      if (event.target.closest('[data-pick]')) {
+        event.preventDefault();
+        const btn = event.target.closest('[data-pick]');
+        pickCoach(btn.dataset.pick);
+        return;
+      }
+      const card = event.target.closest('.coach-card[data-href]');
+      if (card) openCoachPage(card);
+    }
+
+    function onCardAreaKey(event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.target.closest('button')) return;
+      const card = event.target.closest('.coach-card[data-href]');
+      if (!card) return;
+      event.preventDefault();
+      openCoachPage(card);
+    }
+
+    mineSlot.addEventListener('click', onCardAreaClick);
+    rankSlot.addEventListener('click', onCardAreaClick);
+    mineSlot.addEventListener('keydown', onCardAreaKey);
+    rankSlot.addEventListener('keydown', onCardAreaKey);
+
+    searchInput.addEventListener('input', () => {
+      page = 0;
+      renderAll();
+    });
+
+    pagePrev.addEventListener('click', () => {
+      if (page <= 0) return;
+      page -= 1;
+      renderRankPage();
+    });
+
+    pageNext.addEventListener('click', () => {
+      if (page >= pageCount() - 1) return;
+      page += 1;
+      renderRankPage();
+    });
+
+    HNP_COACHES.listCoaches().then((coaches) => {
+      ranked = (coaches || []).slice().sort((a, b) => {
+        const dr = ratingOf(b) - ratingOf(a);
+        if (dr) return dr;
+        return Number(b.athleteCount || 0) - Number(a.athleteCount || 0);
+      });
+      renderAll();
+      if (!HNP.isLoggedIn()) {
+        showPickMsg('برای انتخاب مربی اول وارد شو.');
+      } else if (!isAthleteViewer()) {
+        showPickMsg('با اکانت ورزشکار می‌توانی مربی انتخاب کنی.');
+      }
     }).catch(() => {
-      document.getElementById('list').innerHTML = '<p class="note">لیست مربیان بارگذاری نشد.</p>';
+      rankSlot.innerHTML = '<p class="note">لیست مربیان بارگذاری نشد.</p>';
     });
   </script>
   <script src="js/feedback.js"></script>

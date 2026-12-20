@@ -1,0 +1,22 @@
+.sport-move {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.15rem;
+  border-bottom: 1px solid #dcfce7;
+}
+.sport-move:last-child { border-bottom: 0; }
+.sport-move input { width: 22px; height: 22px; flex-shrink: 0; }
+.sport-move span { flex: 1; font-weight: 700; color: #14532d; }
+.sport-move.is-done span { color: #6b7280; text-decoration: line-through; }
+.sport-file {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #dcfce7;
+}
+.sport-file:last-child { border-bottom: 0; }
+#sport-owned-empty[hidden],
+#sport-empty[hidden],
+#sport-list:empty { display: none; }

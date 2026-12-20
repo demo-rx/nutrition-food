@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>پلنر ورزشی | Healthy Nutrition Plan</title>
+  <link rel="icon" type="image/png" href="assets/logo-mark.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Outfit:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
+  <link rel="stylesheet" href="css/plan.css">
+  <link rel="stylesheet" href="css/sport.css?v=sport1">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="plan-header">
+      <div class="user-head">
+        <a href="profile.html" class="user-logo-link" aria-label="پروفایل">
+          <img class="home-logo" src="assets/logo-home.svg" alt="" width="92" height="40">
+        </a>
+        <div class="user-meta">
+          <p class="user-name"><a href="profile.html" id="user-name">مهمان</a></p>
+          <p class="user-sub" id="user-sub">برنامه ورزشی</p>
+        </div>
+      </div>
+      <div class="plan-head-tools">
+        <a href="index.html" class="back-btn" aria-label="بازگشت">←</a>
+      </div>
+    </header>
+
+    <main class="plan-main">
+      <section id="view-app" class="view active">
+        <div class="card">
+          <h3>فایل‌های ورزشی من</h3>
+          <div id="sport-owned"></div>
+          <p class="auth-note" id="sport-owned-empty">هنوز برنامه ورزشی نداری. از صفحه مربی برنامه ورزشی را بگیر.</p>
+        </div>
+
+        <div class="card">
+          <div class="day-nav">
+            <button type="button" id="btn-prev">‹</button>
+            <div class="day-label" id="day-label"></div>
+            <button type="button" id="btn-next">›</button>
+          </div>
+          <div id="week-strip" class="week-strip"></div>
+          <h3 id="sport-title">تمرین امروز</h3>
+          <div id="sport-list"></div>
+          <p class="auth-note" id="sport-empty">برای این روز تمرینی ذخیره نشده.</p>
+        </div>
+
+        <div class="card">
+          <label class="field">
+            <span>تمرین جدید</span>
+            <input type="text" id="sport-new" placeholder="مثلاً اسکوات ۳×۱۰">
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-add-move">ذخیره تمرین</button>
+        </div>
+
+        <a href="plan.html" class="btn btn-secondary">برنامه غذایی</a>
+        <a href="athlete-desk.html" class="btn btn-secondary">میز کار ورزشکار</a>
+      </section>
+      <p id="toast" class="toast" hidden></p>
+    </main>
+  </div>
+  <script src="js/account.js"></script>
+  <script src="js/gate.js"></script>
+  <script src="js/sport.js?v=sport1"></script>
+  <script src="js/feedback.js"></script>
+</body>
+</html>

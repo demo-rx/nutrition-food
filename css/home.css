@@ -31,6 +31,12 @@ html, body {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
+html[dir="rtl"] {
+  direction: ltr;
+}
+html[dir="rtl"] body {
+  direction: rtl;
+}
 
 html[lang="fa"] body { font-family: 'Vazirmatn', 'Outfit', system-ui, sans-serif; }
 html[lang="ar"] body { font-family: 'Cairo', 'Vazirmatn', system-ui, sans-serif; }
@@ -466,9 +472,18 @@ h1 {
   text-decoration: none;
   text-align: center;
 }
+.feature-pill-solo {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  min-height: 72px;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+}
 .feature-pill[hidden],
 [data-admin-only][hidden],
-[data-desk-only][hidden] {
+[data-desk-only][hidden],
+[data-athlete-desk-only][hidden] {
   display: none !important;
 }
 

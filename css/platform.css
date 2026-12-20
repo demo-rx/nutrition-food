@@ -189,6 +189,87 @@
 .tag-extra { color: #1d4ed8; }
 .desk-counts { display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem; font-size: 0.82rem; font-weight: 700; }
 .desk-day-title { margin: 0.85rem 0 0.35rem; font-size: 0.95rem; }
+.my-coach-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.my-coach-head img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ecfdf5;
+  flex-shrink: 0;
+}
+.my-coach h2, .my-coach h3 { color: var(--green-900); }
+.my-coach h2 { font-size: 1.05rem; }
+.my-coach h3 { font-size: 0.95rem; }
+.my-coach-name { font-weight: 800; color: var(--green-900); }
+.my-coach-progress {
+  font-weight: 700;
+  color: var(--green-700);
+  background: #f0fdf4;
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+}
+.my-coach-block { display: flex; flex-direction: column; gap: 0.35rem; }
+.my-coach-block ul { padding-inline-start: 1.1rem; }
+.my-coach-pre {
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  margin: 0;
+  text-align: start;
+}
+.my-coach-line { direction: rtl; text-align: start; }
+.my-coach-note {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 0.7rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.my-coach-note small { color: #4b5563; }
+.my-coach-empty, .my-coach-head p { color: #4b5563; font-size: 0.9rem; }
+.my-coach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.my-coach-actions .btn {
+  flex: 1 1 140px;
+  min-height: 44px;
+  font-size: 0.88rem;
+}
+.desk-note textarea {
+  width: 100%;
+  min-height: 96px;
+  border: 2px solid var(--green-100);
+  border-radius: 12px;
+  padding: 0.7rem;
+  font-family: inherit;
+  resize: vertical;
+}
+#athlete-desk[hidden] { display: none !important; }
+.athlete-desk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.athlete-desk-card {
+  background: #fff;
+  border: 1px solid var(--green-100);
+  border-radius: 16px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.athlete-desk-card .btn { width: 100%; }
+#desk-plan-status { color: var(--green-700); font-weight: 700; }
 .price-card, .coach-card, .video-card {
   background: #fff; border: 1px solid var(--green-100); border-radius: 16px; padding: 1rem;
   display: flex; flex-direction: column; gap: 0.45rem; text-decoration: none; color: inherit;

@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Outfit:wght@300;400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/home.css?v=109">
-  <link rel="stylesheet" href="css/platform.css?v=109">
+  <link rel="stylesheet" href="css/home.css?v=ux-scroll1">
+  <link rel="stylesheet" href="css/platform.css?v=athlete-desk1">
 </head>
 <body data-title-key="html.title.home">
   <div class="app-shell">
@@ -74,6 +74,10 @@
         <p class="hint-line"><span aria-hidden="true">✨</span> با اسکن مواد غذایی، اطلاعات تغذیه‌ای را سریع ببین.</p>
 
         <div class="features" id="features">
+          <a href="athlete-desk.html" class="feature-pill feature-pill-solo" id="pill-athlete-desk" data-athlete-desk-only>
+            <span class="feat-ico" aria-hidden="true">📋</span>
+            <span>میز کار ورزشکار</span>
+          </a>
           <a href="plan.html" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -83,6 +87,15 @@
               </svg>
             </span>
             <span>برنامه غذایی</span>
+          </a>
+          <a href="sport.html" class="feature-pill">
+            <span class="feat-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="6" r="2.2" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M12 9v4M8 21l4-8 4 8M7 13h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span>برنامه ورزشی</span>
           </a>
           <a href="bmi.html" class="feature-pill" id="pill-bmi">
             <span class="feat-ico" aria-hidden="true">
@@ -125,14 +138,14 @@
             <span class="feat-ico" aria-hidden="true">✉</span>
             <span>گزارش‌ها و امتیازها</span>
           </a>
-          <a href="market.html#recipes" class="feature-pill">
+          <a href="lab.html" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
-                <path d="M6 8h12v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8z" stroke="currentColor" stroke-width="1.8"/>
-                <path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M9 3h6M10 3v6L6.5 18.5A3 3 0 0 0 9.2 23h5.6a3 3 0 0 0 2.7-4.5L14 9V3" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M8.2 15h7.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               </svg>
             </span>
-            <span>دستور پخت سالم</span>
+            <span>جواب آزمایش خون</span>
           </a>
           <a href="market.html#doctors" class="feature-pill" id="pill-doctors" data-admin-only hidden>
             <span class="feat-ico" aria-hidden="true">🩺</span>
@@ -142,14 +155,14 @@
             <span class="feat-ico" aria-hidden="true">🍽</span>
             <span>رستوران سلامت</span>
           </a>
-          <a href="lab.html" class="feature-pill">
+          <a href="market.html#recipes" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
-                <path d="M9 3h6M10 3v6L6.5 18.5A3 3 0 0 0 9.2 23h5.6a3 3 0 0 0 2.7-4.5L14 9V3" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                <path d="M8.2 15h7.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M6 8h12v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8z" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               </svg>
             </span>
-            <span>جواب آزمایش خون</span>
+            <span>دستور پخت سالم</span>
           </a>
           <a href="subscribe.html" class="feature-pill">
             <span class="feat-ico" aria-hidden="true">
@@ -229,6 +242,11 @@
       document.querySelectorAll('[data-desk-only]').forEach((el) => {
         el.hidden = !coachView;
         el.style.setProperty('display', coachView ? '' : 'none', 'important');
+      });
+      const athleteDesk = !coachView;
+      document.querySelectorAll('[data-athlete-desk-only]').forEach((el) => {
+        el.hidden = !athleteDesk;
+        el.style.setProperty('display', athleteDesk ? '' : 'none', 'important');
       });
     }
     function paintUserHead(viewer) {

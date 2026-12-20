@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>میز کار مربی | Healthy Nutrition Plan</title>
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css">
+  <link rel="stylesheet" href="css/platform.css?v=athlete-desk1">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -52,6 +52,7 @@
   <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
+  <script src="js/athlete-coach.js?v=athlete-desk1"></script>
   <script>
     const STATUS = {
       followed: 'مطابق برنامه',
@@ -318,6 +319,13 @@
           <h3 class="desk-day-title">${esc(dayTitle(key))}</h3>
           ${countsHtml(dayCounts)}
           ${slots.length ? slots.map(slotHtml).join('') : '<p class="note">برای این روز چیزی در برنامه یا ثبت غذا نیست.</p>'}
+        </article>
+        <article class="price-card desk-note">
+          <h3>یادداشت برای ورزشکار</h3>
+          <p class="note">این متن را ورزشکار در خانه، پلنر و گزارش می‌بیند.</p>
+          <textarea id="coach-note-text" maxlength="500" placeholder="مثلاً این هفته پروتئین صبحانه را جدی بگیر">${esc(athlete.note?.text || '')}</textarea>
+          <button type="button" class="btn btn-primary" id="btn-save-note">ذخیره یادداشت</button>
+          <p class="note" id="note-status" hidden></p>
         </article>`;
     }
     function paintCalendar() {
@@ -401,6 +409,58 @@
       list.innerHTML = athlete
         ? athleteHtml(athlete)
         : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>';
+      const saveBtn = document.getElementById('btn-save-note');
+      if (saveBtn) saveBtn.addEventListener('click', saveCoachNote);
+    }
+    async function saveCoachNote() {
+      const status = document.getElementById('note-status');
+      const text = String(document.getElementById('coach-note-text')?.value || '').trim();
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      if (!athlete) return;
+      if (text.length < 2) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'یادداشت را بنویس';
+        }
+        return;
+      }
+      const payload = {
+        coachId: coachId || review?.coach?.id || '',
+        athleteId: athlete.id,
+        text,
+        at: Date.now(),
+        coachName: review?.coach?.name || '',
+      };
+      if (window.HNP_COACH_NOTES) {
+        HNP_COACH_NOTES.saveLocalNote(payload.coachId, payload.athleteId, payload);
+      }
+      if (isStaticHost() || !token()) {
+        athlete.note = { text, at: payload.at };
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'یادداشت ذخیره شد';
+        }
+        return;
+      }
+      const res = await fetch('/api/coach/note', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token(),
+        },
+        body: JSON.stringify({ athleteId: athlete.id, text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'یادداشت ذخیره نشد');
+        return;
+      }
+      showErr('');
+      athlete.note = data.note || { text, at: payload.at };
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'یادداشت ذخیره شد';
+      }
     }
     async function load() {
       const viewer = HNP.currentUser() || {};

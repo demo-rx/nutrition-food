@@ -28,9 +28,13 @@
     .hnp-fb-msg.bad { color: #b91c1c; }
     .hnp-chat { width: 280px; max-width: calc(100vw - 1.5rem); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.55rem; }
     .hnp-chat-log { display: flex; flex-direction: column; gap: 0.4rem; max-height: 220px; overflow-y: auto; padding: 0.15rem; }
+    html[dir="rtl"] .hnp-chat-log { direction: ltr; }
+    html[dir="rtl"] .hnp-chat-bubble { direction: rtl; }
     .hnp-chat-bubble { max-width: 88%; padding: 0.45rem 0.6rem; border-radius: 12px; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
     .hnp-chat-bubble.bot { align-self: flex-start; background: #fff; color: #1e3a8a; border: 1px solid #dbeafe; }
     .hnp-chat-bubble.user { align-self: flex-end; background: #16a34a; color: #fff; }
+    html[dir="rtl"] .hnp-chat-bubble.bot { align-self: flex-end; }
+    html[dir="rtl"] .hnp-chat-bubble.user { align-self: flex-start; }
     .hnp-chat-bubble.wait { color: #6b7280; }
     .hnp-chat-row { display: flex; gap: 0.35rem; }
     .hnp-chat-row input { flex: 1; min-width: 0; min-height: 36px; border: 1px solid #93c5fd; border-radius: 10px; padding: 0.35rem 0.55rem; font-family: inherit; font-size: 0.82rem; }

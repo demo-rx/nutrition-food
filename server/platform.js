@@ -338,6 +338,17 @@ function reviewSlot(planned, eaten) {
   return { status, planned: cleanText(planned.name), eaten: names };
 }
 
+function latestCoachNote(user, coachId) {
+  const list = Array.isArray(user?.coachNotes) ? user.coachNotes : [];
+  return list
+    .filter((item) => !coachId || item.coachId === coachId)
+    .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))[0] || null;
+}
+
+function findAthleteById(data, athleteId) {
+  return Object.values(data.users || {}).find((user) => user.id === athleteId) || null;
+}
+
 function athleteReview(user, dates) {
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
   const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim() || user.name || user.email;
@@ -352,6 +363,7 @@ function athleteReview(user, dates) {
     }).filter((slot) => slot.status !== 'none');
     return { date, slots };
   });
+  const note = latestCoachNote(user, user.coachId);
   return {
     id: user.id,
     name,
@@ -359,6 +371,7 @@ function athleteReview(user, dates) {
     planTaken: Boolean(user.planTaken),
     counts,
     days,
+    note: note ? { text: note.text, at: note.at } : null,
   };
 }
 
@@ -678,6 +691,59 @@ function mountPlatform(app) {
     const ctx = authUser(req);
     if (!ctx) return res.status(401).json({ error: 'وارد شو' });
     res.json({ bundle: ctx.user.bundle || {} });
+  });
+
+  app.get('/api/me/followup', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') return res.json({ coach: null, note: null });
+    const coachId = String(ctx.user.coachId || '');
+    const coach = (ctx.data.coaches || []).find((item) => item.id === coachId) || null;
+    const note = latestCoachNote(ctx.user, coachId);
+    res.json({
+      coach: coach ? publicCoach(coach, ctx.data) : null,
+      note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || '' } : null,
+    });
+  });
+
+  app.get('/api/coach/note', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.query.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
+      : allowed[0];
+    if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const note = latestCoachNote(athlete, coach.id);
+    res.json({ note: note ? { text: note.text, at: note.at } : null });
+  });
+
+  app.post('/api/coach/note', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
+      : allowed[0];
+    if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (text.length < 2) return res.status(400).json({ error: 'یادداشت را بنویس' });
+    if (!Array.isArray(athlete.coachNotes)) athlete.coachNotes = [];
+    const entry = {
+      coachId: coach.id,
+      coachName: coach.name || '',
+      text,
+      at: Date.now(),
+    };
+    athlete.coachNotes = [entry, ...athlete.coachNotes.filter((item) => item.coachId !== coach.id)].slice(0, 12);
+    store.save(ctx.data);
+    res.json({ note: { text: entry.text, at: entry.at, coachName: entry.coachName } });
   });
 
   app.get('/api/coach/review', (req, res) => {

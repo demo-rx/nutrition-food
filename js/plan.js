@@ -213,7 +213,6 @@ function route() {
   consumePendingScan();
   renderPlanner();
   renderFacts();
-  renderOwnedPlans();
   if (focusSlot) {
     document.querySelector(`[data-slot-block="${focusSlot}"]`)?.scrollIntoView({ block: 'center' });
   }
@@ -838,36 +837,6 @@ function confirmReplacePlan() {
   return window.confirm('مطمئنی می‌خواهی برنامهٔ فعلی را عوض کنی؟');
 }
 
-function renderOwnedPlans() {
-  const box = document.getElementById('owned-plans');
-  const list = document.getElementById('owned-list');
-  if (!box || !list || typeof HNP.ownedPlans !== 'function') return;
-  const plans = HNP.ownedPlans();
-  box.hidden = !plans.length;
-  list.innerHTML = plans.map((plan) => `
-    <div class="coach-file">
-      <strong>${plan.name}</strong>
-      <span>${plan.coachName || ''}</span>
-      <button type="button" class="btn btn-secondary" data-use-plan="${plan.file}">بگذار در برنامهٔ غذایی</button>
-    </div>
-  `).join('');
-  list.querySelectorAll('[data-use-plan]').forEach((btn) => {
-    btn.addEventListener('click', () => useOwnedPlan(btn.dataset.usePlan));
-  });
-}
-
-async function useOwnedPlan(url) {
-  if (!url || !confirmReplacePlan()) return;
-  const res = await fetch(url);
-  if (!res.ok) {
-    showToast('فایل رژیم پیدا نشد');
-    return;
-  }
-  const blob = await res.blob();
-  const name = url.split('/').pop() || 'plan.txt';
-  await uploadPlanFile(new File([blob], name, { type: blob.type || 'text/plain' }), true);
-}
-
 async function uploadPlanFile(file, alreadyConfirmed) {
   if (!file) return;
   if (!alreadyConfirmed && !confirmReplacePlan()) return;
@@ -883,7 +852,6 @@ async function uploadPlanFile(file, alreadyConfirmed) {
     const n = HNP.applyParsedPlan(data, HNP.dateKey(selectedDate));
     renderPlanner();
     renderFacts();
-    renderOwnedPlans();
     status.textContent = I18N.t('photo.ok', { n: String(n) });
     showToast(I18N.t('photo.ok', { n: String(n) }));
   } catch (err) {

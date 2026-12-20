@@ -247,3 +247,47 @@ body {
   font-size: 0.875rem;
   text-align: center;
 }
+
+html[dir="rtl"] {
+  direction: ltr;
+}
+html[dir="rtl"] body {
+  direction: rtl;
+}
+html[dir="rtl"] .plan-main,
+html[dir="rtl"] .pad,
+html[dir="rtl"] .scan-main,
+html[dir="rtl"] .bmi-main,
+html[dir="rtl"] .profile-page,
+html[dir="rtl"] .login-main,
+html[dir="rtl"] .lookup-menu,
+html[dir="rtl"] .plan-table-wrap,
+html[dir="rtl"] .admin-preview {
+  direction: ltr;
+}
+html[dir="rtl"] .plan-main > *,
+html[dir="rtl"] .pad > *,
+html[dir="rtl"] .scan-main > *,
+html[dir="rtl"] .bmi-main > *,
+html[dir="rtl"] .profile-page > *,
+html[dir="rtl"] .login-main > *,
+html[dir="rtl"] .lookup-menu > *,
+html[dir="rtl"] .plan-table-wrap > * {
+  direction: rtl;
+}
+html[dir="rtl"] .admin-preview {
+  text-align: right;
+}
+html[dir="rtl"] .bmi-like,
+html[dir="rtl"] .scan-header,
+html[dir="rtl"] .bmi-header,
+html[dir="rtl"] .pf-bar,
+html[dir="rtl"] .plan-header:has(> .back-btn:first-child) {
+  flex-direction: row-reverse;
+}
+html[dir="rtl"] .login-top {
+  justify-content: flex-end;
+}
+html[dir="rtl"] .login-back {
+  direction: ltr;
+}

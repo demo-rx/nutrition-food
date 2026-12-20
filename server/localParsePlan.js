@@ -67,10 +67,10 @@ function parseChoiceListPlan(rawText) {
     sliceSection(text, /شام\s*[:：]/, [/قبل از ناهار/, /میان\s*وعده/, /متفورمین/, /مصرف انواع/])
   );
   const snackAm = splitChoices(
-    sliceSection(text, /میان\s*وعده\s*[1۱]\s*[:：]/, [/میان\s*وعده\s*[2۲]/, /این موارد/, /متفورمین/])
+    sliceSection(text, /میان\s*وعده\s*[1۱]\s*[:：]/, [/میان\s*وعده\s*[2۲]/, /در طول\s*روز/, /این موارد/, /متفورمین/])
   );
   const snackPm = splitChoices(
-    sliceSection(text, /میان\s*وعده\s*[2۲]\s*[:：]?/, [/این موارد/, /متفورمین/, /مصرف انواع/])
+    sliceSection(text, /میان\s*وعده\s*[2۲]\s*[:：]?/, [/در طول\s*روز/, /این موارد/, /متفورمین/, /مصرف انواع/])
   );
   const fruit = splitFruit(
     sliceSection(text, /در طول\s*روز\s*2\s*واحد میوه[\s\S]*?[:：]?/, [/میان\s*وعده/, /متفورمین/, /مصرف انواع/])

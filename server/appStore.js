@@ -125,6 +125,7 @@ function publicUser(user) {
     coachDeskId: coachDeskId(user),
     coachId: user.coachId || null,
     planTaken: Boolean(user.planTaken),
+    ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
     ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
     subscriptionUntil: user.subscriptionUntil || null,
     subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()),

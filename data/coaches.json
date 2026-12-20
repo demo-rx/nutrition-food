@@ -44,6 +44,30 @@
       "videos": [
         { "title": "تمرین هوازی در خانه", "url": "https://www.youtube.com/embed/ml6cT4AZdqI" }
       ]
+    },
+    {
+      "id": "coach-test-plan",
+      "name": "مربی تست برنامه",
+      "title": "مربی تغذیه و تمرین",
+      "photo": "assets/coach-nima.jpg",
+      "rating": 4.9,
+      "specialty": "رژیم و برنامه ورزشی آماده تست",
+      "style": "وعده‌های ساده و تمرین کوتاه خانگی",
+      "audience": "برای تست خرید پکیج، رژیم و برنامه ورزشی روی گیت",
+      "bio": "این مربی برای تست گذاشته شده و رژیم و برنامه ورزشی منتشرشده دارد.",
+      "planFile": "assets/plans/test-plan.txt",
+      "planName": "رژیم تست مربی",
+      "planPrice": 99000,
+      "planPublished": true,
+      "sportPlanFile": "assets/plans/test-sport.txt",
+      "sportPlanName": "برنامه ورزشی تست",
+      "sportPlanPrice": 129000,
+      "sportPlanPublished": true,
+      "athleteCount": 3,
+      "reviews": [],
+      "videos": [
+        { "title": "گرم‌کردن قبل تمرین", "url": "https://www.youtube.com/embed/2eA2KoM9NhU" }
+      ]
     }
   ]
 }

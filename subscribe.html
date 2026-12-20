@@ -33,10 +33,20 @@
   <script>
     const next = new URLSearchParams(location.search).get('next') || '';
     const buyingCoach = next.includes('coach.html');
+    const pickingCoach = next.includes('pick=1');
+    const buyingSport = next.includes('buy=sport');
     if (!HNP.isLoggedIn()) {
       location.href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search);
     }
-    if (buyingCoach) {
+    if (pickingCoach) {
+      document.querySelector('h1').textContent = 'پکیج مربی';
+      document.getElementById('pay-lead').textContent = 'با این پرداخت پکیج رژیم و برنامه ورزشی مربی باز می‌شود و فیلم‌های صفحه‌اش را می‌بینی.';
+      document.getElementById('pay').textContent = 'پرداخت پکیج و انتخاب مربی';
+    } else if (buyingSport) {
+      document.querySelector('h1').textContent = 'خرید برنامه ورزشی';
+      document.getElementById('pay-lead').textContent = 'با این پرداخت فایل برنامه ورزشی مربی برای حساب تو باز می‌شود.';
+      document.getElementById('pay').textContent = 'پرداخت و دریافت برنامه ورزشی';
+    } else if (buyingCoach) {
       document.querySelector('h1').textContent = 'خرید رژیم مربی';
       document.getElementById('pay-lead').textContent = 'با این پرداخت فایل رژیم مربی برای حساب تو باز می‌شود. برنامهٔ غذایی خودبه‌خود عوض نمی‌شود.';
       document.getElementById('pay').textContent = 'پرداخت ۹۹٬۰۰۰ تومان و دریافت رژیم';

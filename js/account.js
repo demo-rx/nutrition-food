@@ -108,6 +108,7 @@ const HNP = (() => {
       subscriptionUntil: session.subscriptionUntil || user.subscriptionUntil || null,
       coachId: session.coachId || user.coachId || null,
       planTaken: Boolean(session.planTaken || user.planTaken),
+      ownedDiet: session.ownedDiet || user.ownedDiet || {},
       ownedSport: session.ownedSport || user.ownedSport || {},
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
       profile: session.profile || user.profile || {},
@@ -119,14 +120,26 @@ const HNP = (() => {
     if (!session?.email) return null;
     const id = String(coachId || '').trim() || null;
     const changed = String(session.coachId || '') !== String(id || '');
-    const next = { ...session, coachId: id };
-    if (changed) next.planTaken = false;
+    const ownedSport = { ...(session.ownedSport || {}) };
+    const ownedDiet = { ...(session.ownedDiet || {}) };
+    if (id) {
+      ownedSport[id] = true;
+      ownedDiet[id] = true;
+    }
+    const next = { ...session, coachId: id, ownedSport, ownedDiet };
+    if (id) next.planTaken = true;
+    else if (changed) next.planTaken = Boolean(session.planTaken);
     writeJson(SESSION_KEY, next);
     const users = getUsers();
     const key = normalizeEmail(session.email);
     if (users[key]) {
-      const patch = { ...users[key], coachId: id };
-      if (changed) patch.planTaken = false;
+      const patch = {
+        ...users[key],
+        coachId: id,
+        ownedSport: { ...(users[key].ownedSport || {}), ...ownedSport },
+        ownedDiet: { ...(users[key].ownedDiet || {}), ...ownedDiet },
+      };
+      if (id) patch.planTaken = true;
       users[key] = patch;
       writeJson(USERS_KEY, users);
     }
@@ -155,6 +168,7 @@ const HNP = (() => {
       token: payload.token,
       coachId: user.coachId,
       planTaken: Boolean(user.planTaken),
+      ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
       coachDeskId: user.coachDeskId || null,
       subscriptionUntil: user.subscriptionUntil,

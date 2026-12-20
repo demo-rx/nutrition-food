@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربیان | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/platform.css?v=coach-rank9">
+  <link rel="stylesheet" href="css/platform.css?v=coach-gh-test1">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -25,7 +25,7 @@
       </div>
       <section id="rank-slot" class="coach-rank-slot"></section>
       <nav id="pager" class="coach-pager" hidden aria-label="صفحه مربیان">
-        <button type="button" id="page-prev" class="coach-page-btn" aria-label="صفحه قبل" hidden>
+        <button type="button" id="page-prev" class="coach-page-btn" aria-label="صفحه قبل">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9.29 6.71a1 1 0 0 1 1.42 0L15 11l-4.29 4.29a1 1 0 1 1-1.42-1.42L12.17 11 9.29 8.13a1 1 0 0 1 0-1.42z"/></svg>
         </button>
         <span id="page-label" class="coach-page-label"></span>
@@ -98,21 +98,9 @@
 
     function cardHtml(c, opts) {
       const { selected, rank, mine } = opts;
-      const canPick = isAthleteViewer();
-      const locked = Boolean(myCoachId());
-      let pickBtn = '';
-      if (canPick) {
-        if (selected) {
-          pickBtn = `
-            <button type="button" class="btn coach-mini-btn coach-selected-btn" disabled>انتخاب شده</button>
-            <button type="button" class="btn coach-mini-btn coach-clear-btn" data-clear="1">انصراف</button>
-          `;
-        } else if (locked) {
-          pickBtn = `<button type="button" class="btn btn-primary coach-mini-btn coach-pick-btn" disabled>انتخاب مربی</button>`;
-        } else {
-          pickBtn = `<button type="button" class="btn btn-primary coach-mini-btn coach-pick-btn" data-pick="${esc(c.id)}">انتخاب مربی</button>`;
-        }
-      }
+      const pickBtn = selected
+        ? `<button type="button" class="btn coach-mini-btn coach-selected-btn" disabled>انتخاب شده</button>`
+        : '';
       const rankBadge = rank
         ? `<span class="coach-rank-badge">رتبه ${rank}</span>`
         : '';
@@ -125,7 +113,7 @@
             <span class="coach-rate">${starsHtml(c.rating)} <span class="coach-rate-num">${esc(c.rating || '—')}</span></span>
             <span>${esc(c.specialty || c.title || '')}</span>
             <em>${esc(c.athleteCount || 0)} ورزشکار الان از رژیم غذایی این مربی استفاده می‌کنند</em>
-            <span class="coach-card-actions">${pickBtn}</span>
+            ${pickBtn ? `<span class="coach-card-actions">${pickBtn}</span>` : ''}
           </span>
         </article>
       `;
@@ -194,12 +182,14 @@
         }).join('');
       }
 
-      const showPager = others.length > PAGE_SIZE;
+      const showPager = ranked.length > 0;
       pager.hidden = !showPager;
       if (showPager) {
-        pageLabel.textContent = `${page + 1} / ${totalPages}`;
-        pagePrev.hidden = page <= 0;
-        pageNext.hidden = page >= totalPages - 1;
+        pageLabel.textContent = (page + 1).toLocaleString('fa-IR');
+        pagePrev.hidden = false;
+        pageNext.hidden = false;
+        pagePrev.disabled = page <= 0;
+        pageNext.disabled = page >= totalPages - 1;
       }
     }
 
@@ -305,11 +295,7 @@
         return Number(b.athleteCount || 0) - Number(a.athleteCount || 0);
       });
       renderAll();
-      if (!HNP.isLoggedIn()) {
-        showPickMsg('برای انتخاب مربی اول وارد شو.');
-      } else if (!isAthleteViewer()) {
-        showPickMsg('با اکانت ورزشکار می‌توانی مربی انتخاب کنی.');
-      }
+      showPickMsg('برای دیدن کار مربی و انتخابش، روی کارتش بزن.');
     }).catch(() => {
       rankSlot.innerHTML = '<p class="note">لیست مربیان بارگذاری نشد.</p>';
     });

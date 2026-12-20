@@ -614,6 +614,40 @@
   color: #b91c1c;
   border: 1px solid #fecaca;
 }
+#pick-card #package-price {
+  display: block;
+  margin: 0.35rem 0 0.7rem;
+}
+#pick-card #package-price[hidden] { display: none; }
+#pick-card .btn + .btn { margin-top: 0.45rem; }
+#pick-card #clear-coach {
+  background: #fff;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.coach-cancel-confirm {
+  margin-top: 0.75rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  background: #fff7f7;
+  border: 1px solid #fecaca;
+}
+.coach-cancel-confirm[hidden] { display: none; }
+.coach-cancel-confirm p {
+  margin: 0 0 0.7rem;
+  color: #7f1d1d;
+  line-height: 1.7;
+}
+.coach-cancel-confirm .btn + .btn { margin-top: 0.45rem; }
+.video-card.video-locked iframe { display: none; }
+.video-lock {
+  margin: 0;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px dashed #cbd5e1;
+}
 .coach-rank-slot {
   display: flex;
   flex-direction: column;
@@ -637,6 +671,10 @@
   margin-top: 1.1rem;
   margin-bottom: 0.5rem;
 }
+.coach-pager[hidden],
+.coach-page-btn[hidden] {
+  display: none !important;
+}
 .coach-page-btn {
   display: grid;
   place-items: center;
@@ -648,11 +686,16 @@
   color: var(--green-700);
   cursor: pointer;
 }
-.coach-page-btn:active { transform: scale(0.96); }
+.coach-page-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.coach-page-btn:active:not(:disabled) { transform: scale(0.96); }
 .coach-page-label {
-  font-weight: 700;
+  font-weight: 800;
+  font-size: 1.15rem;
   color: var(--green-700);
-  min-width: 3.5rem;
+  min-width: 2.2rem;
   text-align: center;
 }
 #pick-msg.is-bad { color: #b91c1c; }

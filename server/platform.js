@@ -585,7 +585,11 @@ function mountPlatform(app) {
     const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
     ctx.user.coachId = coachId;
-    ctx.user.planTaken = false;
+    ctx.user.planTaken = true;
+    const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
+    const owned = ctx.user.ownedSport && typeof ctx.user.ownedSport === 'object' ? ctx.user.ownedSport : {};
+    ctx.user.ownedDiet = { ...ownedDiet, [coachId]: true };
+    ctx.user.ownedSport = { ...owned, [coachId]: true };
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user) });
   });
@@ -597,7 +601,6 @@ function mountPlatform(app) {
       return res.status(403).json({ error: 'فقط ورزشکار می‌تواند مربی را غیرفعال کند' });
     }
     ctx.user.coachId = null;
-    ctx.user.planTaken = false;
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user) });
   });
@@ -615,15 +618,16 @@ function mountPlatform(app) {
     if (email && String(coach.accountEmail || '').trim().toLowerCase() === email) {
       return res.status(403).json({ error: 'رژیم صفحهٔ خودت را نمی‌خری' });
     }
-    if (ctx.user.coachId === coachId && ctx.user.planTaken) {
+    const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
+    if (ownedDiet[coachId] || (ctx.user.coachId === coachId && ctx.user.planTaken)) {
       return res.json({
         user: store.publicUser(ctx.user),
         athleteCount: store.athleteCount(ctx.data, coachId),
         already: true,
       });
     }
-    ctx.user.coachId = coachId;
     ctx.user.planTaken = true;
+    ctx.user.ownedDiet = { ...ownedDiet, [coachId]: true };
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user), athleteCount: store.athleteCount(ctx.data, coachId) });
   });
@@ -654,7 +658,6 @@ function mountPlatform(app) {
       });
     }
     ctx.user.ownedSport = { ...owned, [coachId]: true };
-    if (!ctx.user.coachId) ctx.user.coachId = coachId;
     store.save(ctx.data);
     res.json({
       user: store.publicUser(ctx.user),

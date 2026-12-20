@@ -212,8 +212,12 @@
       });
       const data = await readJson(response);
       if (response.ok) {
-        if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
-        return { ok: true };
+        if (data?.user && window.HNP && typeof HNP.applyServerUser === 'function') {
+          HNP.applyServerUser({ user: data.user, token });
+        } else if (window.HNP && typeof HNP.setMyCoach === 'function') {
+          HNP.setMyCoach(coachId);
+        }
+        return { ok: true, user: data?.user || null };
       }
       return { ok: false, error: data?.error || 'انتخاب ثبت نشد' };
     } catch {
@@ -234,8 +238,12 @@
       });
       const data = await readJson(response);
       if (response.ok) {
-        if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
-        return { ok: true };
+        if (data?.user && window.HNP && typeof HNP.applyServerUser === 'function') {
+          HNP.applyServerUser({ user: data.user, token });
+        } else if (window.HNP && typeof HNP.setMyCoach === 'function') {
+          HNP.setMyCoach(null);
+        }
+        return { ok: true, user: data?.user || null };
       }
       return { ok: false, error: data?.error || 'غیرفعال نشد' };
     } catch {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=96">
-  <link rel="stylesheet" href="css/platform.css?v=97">
+  <link rel="stylesheet" href="css/platform.css?v=coach-gh-test1">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -29,6 +29,19 @@
       <p class="coach-rate" id="rate"></p>
       <div class="coach-about" id="about"></div>
       <p class="note" id="own-msg" hidden></p>
+      <section class="price-card" id="pick-card" hidden>
+        <h2>انتخاب مربی</h2>
+        <p class="note" id="pick-lead">اول کار مربی را ببین. اگر انتخابش کنی پکیج رژیم و برنامه ورزشی مال تو می‌شود و فیلم‌ها باز می‌شوند.</p>
+        <strong id="package-price">پکیج رژیم و برنامه</strong>
+        <button type="button" class="btn btn-primary" id="pick-coach">انتخاب مربی و دریافت پکیج</button>
+        <button type="button" class="btn btn-secondary" id="clear-coach" hidden>انصراف</button>
+        <div class="coach-cancel-confirm" id="clear-confirm" hidden>
+          <p>مطمئنی می‌خواهی انصراف بدهی؟ فیلم‌ها بسته می‌شوند و مربی از حسابت جدا می‌شود. فایل‌هایی که خریدی پیش تو می‌ماند.</p>
+          <button type="button" class="btn btn-primary" id="clear-confirm-yes">بله، انصراف می‌دهم</button>
+          <button type="button" class="btn btn-secondary" id="clear-confirm-no">نه، بماند</button>
+        </div>
+        <p class="note" id="pick-msg" hidden></p>
+      </section>
       <section class="price-card" id="diet">
         <h2 id="diet-head">خرید برنامه رژیم</h2>
         <div class="diet-name-row" id="diet-name-row">
@@ -111,9 +124,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=98"></script>
+  <script src="js/account.js?v=coach-pick1"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=99"></script>
+  <script src="js/coaches-api.js?v=coach-pick1"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -465,7 +478,12 @@
         ? (c.planName || 'نام رژیم را بنویس')
         : (c.planName || 'فایل رژیم این مربی');
       const viewerNow = HNP.currentUser() || {};
-      if (HNP.isLoggedIn() && viewerNow.planTaken && String(viewerNow.coachId || '') === String(c.id) && c.planFile) {
+      const ownsThisCoach = HNP.isLoggedIn() && String(viewerNow.coachId || '') === String(c.id);
+      const dietOwnedFlag = Boolean(
+        (viewerNow.ownedDiet && viewerNow.ownedDiet[c.id])
+        || (ownsThisCoach && viewerNow.planTaken)
+      );
+      if (HNP.isLoggedIn() && (dietOwnedFlag || ownsThisCoach) && c.planFile) {
         HNP.addOwnedPlan({
           coachId: c.id,
           kind: 'diet',
@@ -474,7 +492,7 @@
           file: c.planFile,
         });
       }
-      if (HNP.isLoggedIn() && viewerNow.ownedSport && viewerNow.ownedSport[c.id] && c.sportPlanFile) {
+      if (HNP.isLoggedIn() && ((viewerNow.ownedSport && viewerNow.ownedSport[c.id]) || ownsThisCoach) && c.sportPlanFile) {
         HNP.addOwnedPlan({
           coachId: c.id,
           kind: 'sport',
@@ -496,6 +514,41 @@
         || meUser?.coachDeskId
       );
       const showBuy = !isCoachViewer;
+      const canPick = Boolean(
+        showBuy
+        && !(viewer.admin || meUser?.admin)
+      );
+      const selectedHere = ownsThisCoach;
+      const otherCoach = Boolean(viewerNow.coachId) && !selectedHere;
+      const pickCard = document.getElementById('pick-card');
+      const pickBtn = document.getElementById('pick-coach');
+      const clearBtn = document.getElementById('clear-coach');
+      const packagePrice = document.getElementById('package-price');
+      const pickLead = document.getElementById('pick-lead');
+      const dietNum = parsePlanPrice(c.planPrice ?? 99000);
+      const sportNum = Number(c.sportPlanPrice);
+      const sportPriceNum = Number.isFinite(sportNum) && sportNum >= 0 ? Math.round(sportNum) : 129000;
+      const packageLabel = `${(dietNum + sportPriceNum).toLocaleString('fa-IR')} تومان`;
+      pickCard.hidden = !canPick;
+      if (canPick) {
+        packagePrice.hidden = selectedHere;
+        packagePrice.textContent = `پکیج رژیم و برنامه — ${packageLabel}`;
+        pickBtn.hidden = selectedHere || otherCoach;
+        pickBtn.disabled = otherCoach;
+        pickBtn.textContent = HNP.isPremium()
+          ? `انتخاب مربی و دریافت پکیج — ${packageLabel}`
+          : `انتخاب مربی و پرداخت پکیج — ${packageLabel}`;
+        clearBtn.hidden = !selectedHere;
+        const confirmBox = document.getElementById('clear-confirm');
+        if (confirmBox && !selectedHere) confirmBox.hidden = true;
+        if (selectedHere) {
+          pickLead.textContent = 'این مربی انتخاب شده. پکیج رژیم و برنامه ورزشی مال توست و فیلم‌ها باز است.';
+        } else if (otherCoach) {
+          pickLead.textContent = 'اول از مربی فعلی انصراف بده تا بتوانی این مربی را انتخاب کنی. تا آن موقع می‌توانی رژیم یا برنامه ورزشی را جدا بخری.';
+        } else {
+          pickLead.textContent = 'اول کار مربی را ببین. اگر انتخابش کنی پکیج رژیم و برنامه ورزشی مال تو می‌شود و فیلم‌ها باز می‌شوند.';
+        }
+      }
       const livePlan = isMine
         ? Boolean(c.planFile && c.planPublished)
         : Boolean(c.planFile);
@@ -566,12 +619,14 @@
       } else {
         sportBox.hidden = true;
       }
+      const canWatchVideos = Boolean(isMine || selectedHere);
       const videoCards = (c.videos || []).map((v, i) => `
-        <div class="video-card">
+        <div class="video-card${canWatchVideos ? '' : ' video-locked'}">
           <h3 class="${isMine ? 'own-live' : ''}" data-video="title" ${isMine ? 'contenteditable="plaintext-only"' : ''}>${esc(v.title)}${isMine ? PEN : ''}</h3>
           ${isMine ? `<p class="note own-live" data-video="url" contenteditable="plaintext-only" dir="ltr">${esc(v.url)}</p>
           <button type="button" class="btn btn-secondary own-video-drop" data-i="${i}">حذف فیلم</button>` : ''}
-          ${v.url ? `<iframe src="${esc(v.url)}" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe>` : ''}
+          ${canWatchVideos && v.url ? `<iframe src="${esc(v.url)}" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe>` : ''}
+          ${!canWatchVideos && !isMine ? '<p class="video-lock">فیلم‌های این مربی بعد از انتخاب مربی باز می‌شود.</p>' : ''}
         </div>
       `).join('');
       const videoEmpty = isMine && !(c.videos || []).length
@@ -844,7 +899,7 @@
         return;
       }
       if (!HNP.isPremium()) {
-        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id + '&buy=diet');
         return;
       }
       await claimDiet();
@@ -857,16 +912,125 @@
         return;
       }
       if (!HNP.isPremium()) {
-        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id + '&buy=sport');
         return;
       }
       await claimSport();
     });
-    load().then(() => {
-      if (new URLSearchParams(location.search).get('bought') === '1' && HNP.isPremium()) {
-        history.replaceState({}, '', 'coach.html?id=' + encodeURIComponent(id));
-        if (!HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) claimDiet();
+    function isAthletePicker() {
+      const user = HNP.currentUser() || {};
+      if (!HNP.isLoggedIn()) return false;
+      if (user.admin) return false;
+      if (user.role === 'coach' || user.coachDeskId || HNP.getRole() === 'coach') return false;
+      return true;
+    }
+    function grantPackageFiles(coach) {
+      if (!coach) return;
+      if (coach.planFile) {
+        HNP.addOwnedPlan({
+          coachId: coach.id,
+          kind: 'diet',
+          name: coach.planName || 'رژیم مربی',
+          coachName: coach.name,
+          file: coach.planFile,
+        });
       }
+      if (coach.sportPlanFile) {
+        HNP.addOwnedPlan({
+          coachId: coach.id,
+          kind: 'sport',
+          name: coach.sportPlanName || 'برنامه ورزشی مربی',
+          coachName: coach.name,
+          file: coach.sportPlanFile,
+        });
+      }
+    }
+    function showCoachPickMsg(text) {
+      const msg = document.getElementById('pick-msg');
+      msg.hidden = !text;
+      msg.textContent = text || '';
+    }
+    async function pickThisCoach() {
+      if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      if (!isAthletePicker()) {
+        showCoachPickMsg('انتخاب مربی فقط برای ورزشکار است.');
+        return;
+      }
+      const mine = String((HNP.currentUser() || {}).coachId || '');
+      if (mine && mine !== String(id)) {
+        showCoachPickMsg('فقط یک مربی می‌توانی انتخاب کنی. اول از مربی فعلی انصراف بده.');
+        return;
+      }
+      if (mine === String(id)) return;
+      if (!HNP.isPremium()) {
+        location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id + '&pick=1');
+        return;
+      }
+      showCoachPickMsg('در حال ثبت انتخاب و دریافت پکیج…');
+      const selected = await HNP_COACHES.selectCoach(id, token());
+      if (!selected.ok) {
+        showCoachPickMsg(selected.error || 'انتخاب ثبت نشد');
+        return;
+      }
+      const coach = currentCoach || await HNP_COACHES.getCoach(id);
+      grantPackageFiles(coach);
+      showCoachPickMsg('مربی انتخاب شد. پکیج رژیم و برنامه ورزشی مال تو شد و فیلم‌ها باز شد.');
+      await load();
+    }
+    function askClearCoach() {
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      document.getElementById('clear-confirm').hidden = false;
+      document.getElementById('clear-coach').hidden = true;
+    }
+    function hideClearConfirm() {
+      const confirmBox = document.getElementById('clear-confirm');
+      if (confirmBox) confirmBox.hidden = true;
+      const clearBtn = document.getElementById('clear-coach');
+      if (clearBtn && String((HNP.currentUser() || {}).coachId || '') === String(id)) {
+        clearBtn.hidden = false;
+      }
+    }
+    async function clearThisCoach() {
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
+        return;
+      }
+      showCoachPickMsg('در حال انصراف…');
+      const result = await HNP_COACHES.clearCoach(token());
+      if (!result.ok) {
+        hideClearConfirm();
+        showCoachPickMsg(result.error || 'انصراف ثبت نشد');
+        return;
+      }
+      showCoachPickMsg('انصراف ثبت شد. فیلم‌ها بسته شد. فایل‌هایی که خریدی پیش تو می‌ماند.');
+      await load();
+    }
+    document.getElementById('pick-coach').addEventListener('click', pickThisCoach);
+    document.getElementById('clear-coach').addEventListener('click', askClearCoach);
+    document.getElementById('clear-confirm-yes').addEventListener('click', clearThisCoach);
+    document.getElementById('clear-confirm-no').addEventListener('click', hideClearConfirm);
+    load().then(() => {
+      const params = new URLSearchParams(location.search);
+      if (params.get('bought') !== '1' || !HNP.isPremium()) return;
+      const picking = params.get('pick') === '1';
+      const buying = params.get('buy') || '';
+      history.replaceState({}, '', 'coach.html?id=' + encodeURIComponent(id));
+      if (picking) {
+        pickThisCoach();
+        return;
+      }
+      if (buying === 'sport') {
+        if (!HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) claimSport();
+        return;
+      }
+      if (!HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) claimDiet();
     });
   </script>
   <script src="js/feedback.js?v=96"></script>

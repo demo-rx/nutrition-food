@@ -113,7 +113,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/account.js?v=98"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=98"></script>
+  <script src="js/coaches-api.js?v=99"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -620,7 +620,7 @@
     async function claimSport() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
       if (HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) return;
-      if (!HNP.isLoggedIn() || !token()) {
+      if (!HNP.isLoggedIn()) {
         location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
         return;
       }

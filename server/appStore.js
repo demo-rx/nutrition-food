@@ -124,6 +124,8 @@ function publicUser(user) {
     admin: isAdmin(user),
     coachDeskId: coachDeskId(user),
     coachId: user.coachId || null,
+    planTaken: Boolean(user.planTaken),
+    ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
     subscriptionUntil: user.subscriptionUntil || null,
     subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()),
     profile,

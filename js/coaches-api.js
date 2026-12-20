@@ -174,7 +174,7 @@
         body: JSON.stringify({ coachId: id }),
       });
       const data = await readJson(response);
-      if (response.ok) return { ok: true };
+      if (response.ok) return { ok: true, already: Boolean(data?.already), user: data?.user || null };
       return { ok: false, error: data?.error || 'خرید ثبت نشد' };
     } catch {
       return { ok: true, static: true };
@@ -190,7 +190,7 @@
         body: JSON.stringify({ coachId: id }),
       });
       const data = await readJson(response);
-      if (response.ok) return { ok: true, ...data };
+      if (response.ok) return { ok: true, already: Boolean(data?.already), ...data };
       return { ok: false, error: data?.error || 'خرید ثبت نشد' };
     } catch {
       return { ok: true, static: true };

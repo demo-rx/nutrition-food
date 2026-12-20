@@ -616,7 +616,11 @@ function mountPlatform(app) {
       return res.status(403).json({ error: 'رژیم صفحهٔ خودت را نمی‌خری' });
     }
     if (ctx.user.coachId === coachId && ctx.user.planTaken) {
-      return res.status(409).json({ error: 'این رژیم را قبلاً خریدی' });
+      return res.json({
+        user: store.publicUser(ctx.user),
+        athleteCount: store.athleteCount(ctx.data, coachId),
+        already: true,
+      });
     }
     ctx.user.coachId = coachId;
     ctx.user.planTaken = true;
@@ -642,7 +646,12 @@ function mountPlatform(app) {
     }
     const owned = ctx.user.ownedSport && typeof ctx.user.ownedSport === 'object' ? ctx.user.ownedSport : {};
     if (owned[coachId]) {
-      return res.status(409).json({ error: 'این برنامه ورزشی را قبلاً خریدی' });
+      return res.json({
+        user: store.publicUser(ctx.user),
+        sportPlanFile: coach.sportPlanFile,
+        sportPlanName: coach.sportPlanName || '',
+        already: true,
+      });
     }
     ctx.user.ownedSport = { ...owned, [coachId]: true };
     if (!ctx.user.coachId) ctx.user.coachId = coachId;

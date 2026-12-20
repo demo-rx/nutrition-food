@@ -111,9 +111,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=97"></script>
+  <script src="js/account.js?v=98"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=97"></script>
+  <script src="js/coaches-api.js?v=98"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -394,6 +394,7 @@
           const me = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + viewer.token } });
           const data = await me.json();
           meUser = data.user || null;
+          if (meUser) HNP.applyServerUser({ user: meUser, token: viewer.token });
           if (meUser?.coachDeskId) deskId = meUser.coachDeskId;
         } catch {
           /* keep session */
@@ -463,6 +464,25 @@
       document.getElementById('diet-name').textContent = isMine
         ? (c.planName || 'نام رژیم را بنویس')
         : (c.planName || 'فایل رژیم این مربی');
+      const viewerNow = HNP.currentUser() || {};
+      if (HNP.isLoggedIn() && viewerNow.planTaken && String(viewerNow.coachId || '') === String(c.id) && c.planFile) {
+        HNP.addOwnedPlan({
+          coachId: c.id,
+          kind: 'diet',
+          name: c.planName || 'رژیم مربی',
+          coachName: c.name,
+          file: c.planFile,
+        });
+      }
+      if (HNP.isLoggedIn() && viewerNow.ownedSport && viewerNow.ownedSport[c.id] && c.sportPlanFile) {
+        HNP.addOwnedPlan({
+          coachId: c.id,
+          kind: 'sport',
+          name: c.sportPlanName || 'برنامه ورزشی مربی',
+          coachName: c.name,
+          file: c.sportPlanFile,
+        });
+      }
       const ownedDiet = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && (item.kind || 'diet') === 'diet');
       const ownedSport = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && item.kind === 'sport');
       const take = document.getElementById('take');
@@ -577,6 +597,9 @@
       const msg = document.getElementById('msg');
       const coach = await HNP_COACHES.getCoach(id);
       const claimed = await HNP_COACHES.claimCoach(id, token());
+      if (claimed.ok && claimed.user && token()) {
+        HNP.applyServerUser({ user: claimed.user, token: token() });
+      }
       if (claimed.ok && coach?.planFile) {
         HNP.addOwnedPlan({
           coachId: coach.id,
@@ -588,7 +611,9 @@
       }
       msg.hidden = false;
       msg.textContent = claimed.ok
-        ? 'خرید انجام شد. فایل رژیم پیش تو ماند و برنامهٔ غذایی عوض نشد.'
+        ? (claimed.already
+          ? 'این رژیم قبلاً مال تو شده. فایل را از پایین بردار.'
+          : 'خرید انجام شد. فایل رژیم پیش تو ماند و برنامهٔ غذایی عوض نشد.')
         : (claimed.error || 'خرید ثبت نشد');
       await load();
     }
@@ -602,6 +627,9 @@
       const msg = document.getElementById('sport-msg');
       const coach = await HNP_COACHES.getCoach(id);
       const claimed = await HNP_COACHES.claimSportPlan(id, token());
+      if (claimed.ok && claimed.user && token()) {
+        HNP.applyServerUser({ user: claimed.user, token: token() });
+      }
       if (claimed.ok && coach?.sportPlanFile) {
         HNP.addOwnedPlan({
           coachId: coach.id,
@@ -613,7 +641,9 @@
       }
       msg.hidden = false;
       msg.textContent = claimed.ok
-        ? 'خرید انجام شد. فایل برنامه ورزشی پیش تو ماند.'
+        ? (claimed.already
+          ? 'این برنامه ورزشی قبلاً مال تو شده. فایل را از پایین بردار.'
+          : 'خرید انجام شد. فایل برنامه ورزشی پیش تو ماند.')
         : (claimed.error || 'خرید ثبت نشد');
       await load();
     }

@@ -5,7 +5,7 @@ function round1(n) {
 }
 
 function bucketDays(days, kind) {
-  if (kind === 'week' || kind === 'month') {
+  if (kind === 'day' || kind === 'week' || kind === 'month') {
     return days.map((day) => ({
       label: day.key.slice(5),
       calories: day.calories,
@@ -268,6 +268,102 @@ function coachText(report, compliance) {
   ].join('\n');
 }
 
+function userScope() {
+  const user = HNP.currentUser() || {};
+  return user.id || user.email || 'guest';
+}
+
+function readWeightLog() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(`hnp-weight-log::${userScope()}`) || '[]');
+    return Array.isArray(rows) ? rows.filter((row) => row && row.date && Number(row.kg) > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function renderWeightReport() {
+  const box = document.getElementById('weight-report-card');
+  if (!box) return;
+  const rows = readWeightLog().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const profile = typeof HNP.getProfile === 'function' ? HNP.getProfile() : {};
+  const latest = rows[0];
+  const target = Number(profile.targetWeight);
+  let progress = 'هنوز وزن روزانه‌ای ثبت نشده.';
+  if (latest && target > 0) {
+    const gap = Math.round((Number(latest.kg) - target) * 10) / 10;
+    progress = gap === 0
+      ? 'آخرین وزن ثبت‌شده با وزن هدف یکی است.'
+      : `آخرین وزن ${latest.kg} کیلو است و تا هدف ${Math.abs(gap)} کیلو فاصله دارد.`;
+  } else if (latest) {
+    progress = `آخرین وزن ثبت‌شده ${latest.kg} کیلو است.`;
+  }
+  const history = rows.slice(0, 8).map((row) => `<li>${row.date}: ${row.kg} کیلو</li>`).join('');
+  box.innerHTML = `
+    <h3 class="fa-text">وزن در این گزارش</h3>
+    <p class="fa-text">${progress}</p>
+    ${history ? `<ul>${history}</ul>` : ''}
+  `;
+}
+
+function missedSlotName(compliance) {
+  const counts = {};
+  (compliance.details || []).forEach((item) => {
+    if (item.status !== 'missed') return;
+    counts[item.slot] = (counts[item.slot] || 0) + 1;
+  });
+  const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  return top ? { slot: top, count: counts[top] } : null;
+}
+
+function renderHabitAndDeviation(report, compliance) {
+  const habit = document.getElementById('habit-card');
+  const deviation = document.getElementById('deviation-card');
+  const loggedDays = report.days.filter((day) => day.count).length;
+  const avg = loggedDays ? Math.round(report.totals.calories / loggedDays) : 0;
+  const missed = missedSlotName(compliance);
+  const habitLines = [
+    `در این بازه ${loggedDays} روز غذا ثبت شده از ${report.dayCount} روز.`,
+    loggedDays ? `میانگین کالری روزهای ثبت‌شده ${avg} است.` : 'هنوز روز ثبت‌شده‌ای برای میانگین کالری نیست.',
+    compliance.counts.planned ? `رعایت برنامه ${compliance.rate}٪ است.` : 'در این بازه وعده برنامه‌ای نیست.',
+    missed ? `بیشترین وعده ثبت‌نشده: ${I18N.t(`slot.${missed.slot}`)} با ${missed.count} بار.` : 'وعده ثبت‌نشدهٔ پرتکرار پیدا نشد.',
+  ];
+  if (habit) {
+    habit.innerHTML = `
+      <h3 class="fa-text">تحلیل عادت غذایی</h3>
+      ${habitLines.map((line) => `<p class="fa-text">${line}</p>`).join('')}
+    `;
+  }
+
+  const todayKey = HNP.dateKey(new Date());
+  const today = typeof HNP.dayTotals === 'function' ? HNP.dayTotals(todayKey) : { calories: 0 };
+  const target = report.dailyTarget;
+  const calGap = Math.round((today.calories || 0) - target);
+  const todayCompliance = (compliance.details || []).filter((item) => item.date === todayKey);
+  const missedToday = todayCompliance.filter((item) => item.status === 'missed').length;
+  const profile = typeof HNP.getProfile === 'function' ? HNP.getProfile() : {};
+  const latest = readWeightLog().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  const targetWeight = Number(profile.targetWeight);
+  const weightGap = latest && targetWeight > 0 ? Math.round((Number(latest.kg) - targetWeight) * 10) / 10 : null;
+  const deviationLines = [
+    calGap === 0
+      ? 'کالری امروز با هدف یکی است.'
+      : `کالری امروز ${Math.abs(calGap)} ${calGap > 0 ? 'بالاتر' : 'پایین‌تر'} از هدف است.`,
+    missedToday ? `امروز ${missedToday} وعده برنامه‌ای ثبت نشده.` : 'وعده برنامه‌ای ثبت‌نشده برای امروز نیست.',
+    weightGap == null
+      ? 'برای فاصله وزن، وزن روزانه و وزن هدف لازم است.'
+      : weightGap === 0
+        ? 'وزن آخر با هدف یکی است.'
+        : `وزن آخر ${Math.abs(weightGap)} کیلو با هدف فاصله دارد.`,
+  ];
+  if (deviation) {
+    deviation.innerHTML = `
+      <h3 class="fa-text">انحراف از هدف</h3>
+      ${deviationLines.map((line) => `<p class="fa-text">${line}</p>`).join('')}
+    `;
+  }
+}
+
 function renderReport() {
   const targetInput = document.getElementById('cal-target');
   const target = Number(targetInput.value) || HNP.getCalorieTarget();
@@ -351,6 +447,9 @@ function renderReport() {
     ${detailRows}
   `;
 
+  renderWeightReport();
+  renderHabitAndDeviation(report, compliance);
+
   const list = document.getElementById('meal-list');
   const logged = report.days.filter((d) => d.count);
   if (!logged.length) {
@@ -399,4 +498,19 @@ document.getElementById('btn-copy').addEventListener('click', async () => {
 
 document.getElementById('btn-print').addEventListener('click', () => window.print());
 document.addEventListener('i18n:change', renderReport);
-renderReport();
+(async function bootReports() {
+  const user = HNP.currentUser() || {};
+  const host = String(location.hostname || '');
+  if (user.token && !host.endsWith('github.io') && !host.endsWith('workers.dev')) {
+    try {
+      const res = await fetch('/api/me/weights', { headers: { Authorization: 'Bearer ' + user.token } });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.weights)) {
+        localStorage.setItem(`hnp-weight-log::${userScope()}`, JSON.stringify(data.weights));
+      }
+    } catch {
+      /* local copy stays */
+    }
+  }
+  renderReport();
+})();

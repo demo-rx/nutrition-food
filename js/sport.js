@@ -26,6 +26,14 @@ function readPlan() {
 
 function writePlan(plan) {
   localStorage.setItem(storageKey(), JSON.stringify(plan));
+  const user = HNP.currentUser() || {};
+  const host = String(location.hostname || '');
+  if (!user.token || host.endsWith('github.io') || host.endsWith('workers.dev')) return;
+  fetch('/api/me/sport', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sport: plan }),
+  }).catch(() => {});
 }
 
 function faToEn(value) {

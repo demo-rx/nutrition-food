@@ -24,6 +24,7 @@
     <main class="plan-main">
       <section class="view active">
         <div class="tabs report-tabs">
+          <button type="button" class="tab" data-period="day" data-i18n="rep.day">روز</button>
           <button type="button" class="tab active" data-period="week" data-i18n="rep.week">هفته</button>
           <button type="button" class="tab" data-period="month" data-i18n="rep.month">ماه</button>
           <button type="button" class="tab" data-period="six" data-i18n="rep.six">۶ ماه</button>
@@ -68,6 +69,10 @@
 
         <div class="card" id="compliance-card"></div>
 
+        <div class="card" id="weight-report-card"></div>
+        <div class="card" id="habit-card"></div>
+        <div class="card" id="deviation-card"></div>
+
         <div class="card">
           <h3 class="fa-text" data-i18n="rep.mealsTitle">چی خوردی</h3>
           <div id="meal-list"></div>
@@ -82,7 +87,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
   <script src="js/gate.js"></script>
-  <script src="js/reports.js"></script>
+  <script src="js/reports.js?v=reports-day1"></script>
   <script src="js/feedback.js"></script>
 </body>
 </html>

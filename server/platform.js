@@ -345,6 +345,45 @@ function latestCoachNote(user, coachId) {
     .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))[0] || null;
 }
 
+function coachThread(user, coachId) {
+  const list = Array.isArray(user?.coachThread) ? user.coachThread : [];
+  const seeded = list.length
+    ? list
+    : (Array.isArray(user?.athleteMessages) ? user.athleteMessages : []).map((item) => ({
+      coachId: item.coachId,
+      from: 'athlete',
+      text: item.text,
+      at: item.at,
+    }));
+  return seeded
+    .filter((item) => item && item.text && (!coachId || item.coachId === coachId))
+    .sort((a, b) => Number(a.at || 0) - Number(b.at || 0))
+    .slice(-20);
+}
+
+function pushThread(user, entry) {
+  const prev = Array.isArray(user.coachThread) ? user.coachThread : coachThread(user, '');
+  user.coachThread = [...prev, entry].slice(-40);
+}
+
+function athletePlanOf(user, coachId) {
+  const plans = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {};
+  const plan = plans[coachId];
+  return plan && typeof plan === 'object' ? plan : null;
+}
+
+function sportToday(user, dayKey) {
+  const sport = user?.sportPlan && typeof user.sportPlan === 'object' ? user.sportPlan : {};
+  const day = sport.dates && sport.dates[dayKey];
+  const exercises = Array.isArray(day?.exercises) ? day.exercises : [];
+  const done = exercises.filter((item) => item && item.done).length;
+  return {
+    title: day?.title || '',
+    total: exercises.length,
+    done,
+  };
+}
+
 function findAthleteById(data, athleteId) {
   return Object.values(data.users || {}).find((user) => user.id === athleteId) || null;
 }
@@ -364,11 +403,23 @@ function athleteReview(user, dates) {
     return { date, slots };
   });
   const note = latestCoachNote(user, user.coachId);
+  const weights = Array.isArray(user.weightLog)
+    ? user.weightLog.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12)
+    : [];
+  const today = dates.includes(dateKey(new Date())) ? dateKey(new Date()) : dates[dates.length - 1];
   return {
     id: user.id,
     name,
     email: user.email,
     planTaken: Boolean(user.planTaken),
+    subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()) || Boolean(user.premium),
+    targetWeight: profile.targetWeight || '',
+    goal: profile.goal || '',
+    weights,
+    latestWeight: weights[0] || null,
+    sport: sportToday(user, today),
+    thread: coachThread(user, user.coachId),
+    athletePlan: athletePlanOf(user, user.coachId),
     counts,
     days,
     note: note ? { text: note.text, at: note.at } : null,
@@ -682,7 +733,9 @@ function mountPlatform(app) {
   app.put('/api/me/bundle', (req, res) => {
     const ctx = authUser(req);
     if (!ctx) return res.status(401).json({ error: 'وارد شو' });
-    ctx.user.bundle = req.body.bundle && typeof req.body.bundle === 'object' ? req.body.bundle : {};
+    const incoming = req.body.bundle && typeof req.body.bundle === 'object' ? req.body.bundle : {};
+    const prev = ctx.user.bundle && typeof ctx.user.bundle === 'object' ? ctx.user.bundle : {};
+    ctx.user.bundle = { ...prev, ...incoming };
     store.save(ctx.data);
     res.json({ ok: true });
   });
@@ -691,6 +744,55 @@ function mountPlatform(app) {
     const ctx = authUser(req);
     if (!ctx) return res.status(401).json({ error: 'وارد شو' });
     res.json({ bundle: ctx.user.bundle || {} });
+  });
+
+  app.get('/api/me/weights', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    res.json({ weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [] });
+  });
+
+  app.post('/api/me/weights', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const kg = Number(req.body?.kg);
+    const date = String(req.body?.date || '').trim();
+    if (!(kg >= 30 && kg <= 250) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ error: 'وزن یا تاریخ درست نیست' });
+    }
+    const row = { date, kg: Math.round(kg * 10) / 10, at: Date.now() };
+    const prev = Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [];
+    ctx.user.weightLog = [row, ...prev.filter((item) => item.date !== date)].slice(0, 60);
+    store.save(ctx.data);
+    res.json({ weights: ctx.user.weightLog });
+  });
+
+  app.post('/api/me/coach-message', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') return res.status(403).json({ error: 'پیام فقط برای ورزشکار است' });
+    const coachId = String(ctx.user.coachId || '');
+    if (!coachId) return res.status(400).json({ error: 'اول مربی را انتخاب کن' });
+    const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (text.length < 2) return res.status(400).json({ error: 'پیام را بنویس' });
+    const entry = { coachId, text, at: Date.now() };
+    const prev = Array.isArray(ctx.user.athleteMessages) ? ctx.user.athleteMessages : [];
+    ctx.user.athleteMessages = [entry, ...prev.filter((item) => item.coachId !== coachId)].slice(0, 12);
+    pushThread(ctx.user, { coachId, from: 'athlete', text, at: entry.at });
+    store.save(ctx.data);
+    res.json({ message: entry, thread: coachThread(ctx.user, coachId) });
+  });
+
+  app.post('/api/me/sport', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const sport = req.body?.sport && typeof req.body.sport === 'object' ? req.body.sport : {};
+    ctx.user.sportPlan = {
+      week: sport.week && typeof sport.week === 'object' ? sport.week : {},
+      dates: sport.dates && typeof sport.dates === 'object' ? sport.dates : {},
+    };
+    store.save(ctx.data);
+    res.json({ ok: true });
   });
 
   app.get('/api/me/followup', (req, res) => {
@@ -703,6 +805,9 @@ function mountPlatform(app) {
     res.json({
       coach: coach ? publicCoach(coach, ctx.data) : null,
       note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || '' } : null,
+      thread: coachId ? coachThread(ctx.user, coachId) : [],
+      weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [],
+      athletePlan: coachId ? athletePlanOf(ctx.user, coachId) : null,
     });
   });
 
@@ -742,8 +847,59 @@ function mountPlatform(app) {
       at: Date.now(),
     };
     athlete.coachNotes = [entry, ...athlete.coachNotes.filter((item) => item.coachId !== coach.id)].slice(0, 12);
+    pushThread(athlete, { coachId: coach.id, from: 'coach', text, at: entry.at });
     store.save(ctx.data);
     res.json({ note: { text: entry.text, at: entry.at, coachName: entry.coachName } });
+  });
+
+  app.post('/api/coach/reply', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
+      : allowed[0];
+    if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (text.length < 2) return res.status(400).json({ error: 'جواب را بنویس' });
+    const entry = { coachId: coach.id, from: 'coach', text, at: Date.now() };
+    pushThread(athlete, entry);
+    store.save(ctx.data);
+    res.json({ thread: coachThread(athlete, coach.id) });
+  });
+
+  app.post('/api/coach/athlete-plan', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
+      : allowed[0];
+    if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const date = String(req.body?.date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'تاریخ درست نیست' });
+    const slotsIn = req.body?.slots && typeof req.body.slots === 'object' ? req.body.slots : {};
+    const slots = {};
+    SLOT_ORDER.forEach((slot) => {
+      const name = String(slotsIn[slot] || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+      if (name) slots[slot] = { name, alts: [] };
+    });
+    if (!Object.keys(slots).length) return res.status(400).json({ error: 'حداقل یک وعده برای این روز بنویس' });
+    if (!athlete.athletePlans || typeof athlete.athletePlans !== 'object') athlete.athletePlans = {};
+    const prev = athlete.athletePlans[coach.id] && typeof athlete.athletePlans[coach.id] === 'object'
+      ? athlete.athletePlans[coach.id]
+      : { days: {} };
+    const days = prev.days && typeof prev.days === 'object' ? prev.days : {};
+    days[date] = slots;
+    athlete.athletePlans[coach.id] = { days, at: Date.now(), coachName: coach.name || '' };
+    store.save(ctx.data);
+    res.json({ athletePlan: athlete.athletePlans[coach.id] });
   });
 
   app.get('/api/coach/review', (req, res) => {

@@ -6,7 +6,7 @@
   <title>میز کار ورزشکار | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=athlete-desk4">
+  <link rel="stylesheet" href="css/platform.css?v=athlete-desk7">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -15,10 +15,19 @@
     <header class="bmi-like">
       <a href="index.html" class="back">بازگشت</a>
       <h1>میز کار ورزشکار</h1>
-      <span class="header-spacer" aria-hidden="true"></span>
+      <button type="button" class="desk-help-btn" id="desk-help-btn" aria-expanded="false" aria-controls="desk-help" aria-label="راهنمای میز کار">؟</button>
     </header>
     <main class="pad">
-      <p class="note" id="athlete-desk-hint">اینجا مربی، برنامه امروز، پیشرفت هفته و یادداشت مربی را می‌بینی.</p>
+      <section class="desk-help" id="desk-help" hidden>
+        <strong>راهنمای میز کار</strong>
+        <ul>
+          <li>مربی و پیشرفت هفته را بالا می‌بینی.</li>
+          <li>غذا و ورزش امروز را از همین‌جا به پلنر اضافه کن.</li>
+          <li>هدف تغذیه، گزارش امروز و وزن را ثبت کن.</li>
+          <li>با مربی پیام بده و یادداشت یا اصلاح برنامه را ببین.</li>
+          <li>فایل رژیم و ورزش خریداری‌شده پایین صفحه است.</li>
+        </ul>
+      </section>
       <p id="err" class="error-message" hidden></p>
       <div class="athlete-desk-stack my-coach" id="athlete-desk"></div>
     </main>
@@ -27,7 +36,16 @@
   <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/account.js"></script>
-  <script src="js/athlete-coach.js?v=athlete-desk4"></script>
+  <script src="js/athlete-coach.js?v=athlete-desk9"></script>
+  <script>
+    const helpBtn = document.getElementById('desk-help-btn');
+    const helpBox = document.getElementById('desk-help');
+    helpBtn.addEventListener('click', () => {
+      const open = helpBox.hidden;
+      helpBox.hidden = !open;
+      helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  </script>
   <script src="js/feedback.js"></script>
 </body>
 </html>

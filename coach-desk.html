@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=athlete-desk1">
+  <link rel="stylesheet" href="css/platform.css?v=athlete-desk6">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -311,14 +311,45 @@
       const day = days.find((item) => item.date === key);
       const slots = day?.slots || [];
       const dayCounts = countSlots(day ? [day] : []);
+      const latest = athlete.latestWeight;
+      const target = Number(athlete.targetWeight);
+      const weightLine = latest
+        ? `آخرین وزن ${toPersianDigits(latest.kg)} کیلو${target ? ` · هدف ${toPersianDigits(target)} کیلو` : ''}`
+        : 'هنوز وزن روزانه ثبت نشده';
+      const sport = athlete.sport || {};
+      const sportLine = sport.total
+        ? `تمرین این روز: ${toPersianDigits(sport.done || 0)} از ${toPersianDigits(sport.total)}`
+        : 'تمرین این روز ثبت نشده';
+      const missed = (athlete.days || []).reduce((sum, item) => sum + (item.slots || []).filter((slot) => slot.status === 'missed').length, 0);
+      const thread = (athlete.thread || []).slice(-8).map((item) => {
+        const who = item.from === 'coach' ? 'تو' : 'ورزشکار';
+        return `<div class="my-coach-note"><strong>${who}</strong><p>${esc(item.text)}</p></div>`;
+      }).join('') || '<p class="note">هنوز پیامی رد و بدل نشده.</p>';
+      const planDay = athlete.athletePlan?.days?.[key] || {};
+      const planFields = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'].map((slot) => {
+        const current = planDay[slot]?.name || (slots.find((item) => item.slot === slot) || {}).planned || '';
+        const label = { breakfast: 'صبحانه', snackAm: 'میان‌وعده ۱', lunch: 'ناهار', snackPm: 'میان‌وعده ۲', dinner: 'شام', snackNight: 'قبل خواب' }[slot];
+        return `<label class="desk-field">${label}<input data-plan-slot="${slot}" value="${esc(current)}"></label>`;
+      }).join('');
       return `
         <article class="price-card">
           <h2>${esc(athlete.name)}</h2>
           <p class="note">${esc(periodTitle())}${athlete.planTaken ? '' : ' · هنوز رژیم را نگرفته'}</p>
+          <p class="note">${athlete.subscribed ? 'اشتراک فعال است' : 'اشتراک فعال نیست'} · ${athlete.planTaken ? 'رژیم را گرفته' : 'رژیم را نگرفته'}</p>
+          <p class="note">${esc(weightLine)}</p>
+          <p class="note">${esc(sportLine)}</p>
+          <p class="note">وعده ثبت‌نشده در این بازه: ${toPersianDigits(missed)}</p>
           ${countsHtml(periodCounts)}
           <h3 class="desk-day-title">${esc(dayTitle(key))}</h3>
           ${countsHtml(dayCounts)}
           ${slots.length ? slots.map(slotHtml).join('') : '<p class="note">برای این روز چیزی در برنامه یا ثبت غذا نیست.</p>'}
+        </article>
+        <article class="price-card desk-note">
+          <h3>گفتگو با ورزشکار</h3>
+          ${thread}
+          <textarea id="coach-reply-text" maxlength="500" placeholder="جواب ورزشکار را بنویس"></textarea>
+          <button type="button" class="btn btn-primary" id="btn-save-reply">ارسال جواب</button>
+          <p class="note" id="reply-status" hidden></p>
         </article>
         <article class="price-card desk-note">
           <h3>یادداشت برای ورزشکار</h3>
@@ -326,6 +357,13 @@
           <textarea id="coach-note-text" maxlength="500" placeholder="مثلاً این هفته پروتئین صبحانه را جدی بگیر">${esc(athlete.note?.text || '')}</textarea>
           <button type="button" class="btn btn-primary" id="btn-save-note">ذخیره یادداشت</button>
           <p class="note" id="note-status" hidden></p>
+        </article>
+        <article class="price-card desk-note">
+          <h3>اصلاح برنامه همین ورزشکار</h3>
+          <p class="note">این اصلاح فقط برای همین شاگرد و همین روز ذخیره می‌شود. رژیم فروش عمومی عوض نمی‌شود.</p>
+          ${planFields}
+          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan">ذخیره اصلاح برنامه</button>
+          <p class="note" id="athlete-plan-status" hidden></p>
         </article>`;
     }
     function paintCalendar() {
@@ -411,6 +449,73 @@
         : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>';
       const saveBtn = document.getElementById('btn-save-note');
       if (saveBtn) saveBtn.addEventListener('click', saveCoachNote);
+      const replyBtn = document.getElementById('btn-save-reply');
+      if (replyBtn) replyBtn.addEventListener('click', saveCoachReply);
+      const planBtn = document.getElementById('btn-save-athlete-plan');
+      if (planBtn) planBtn.addEventListener('click', saveAthletePlan);
+    }
+    async function saveCoachReply() {
+      const status = document.getElementById('reply-status');
+      const text = String(document.getElementById('coach-reply-text')?.value || '').trim();
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      if (!athlete) return;
+      if (text.length < 2) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'جواب را بنویس';
+        }
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        athlete.thread = [...(athlete.thread || []), { from: 'coach', text, at: Date.now() }];
+        paintAthletes();
+        return;
+      }
+      const res = await fetch('/api/coach/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({ athleteId: athlete.id, text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'جواب ذخیره نشد');
+        return;
+      }
+      showErr('');
+      athlete.thread = data.thread || athlete.thread;
+      paintAthletes();
+    }
+    async function saveAthletePlan() {
+      const status = document.getElementById('athlete-plan-status');
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      if (!athlete) return;
+      const slots = {};
+      document.querySelectorAll('[data-plan-slot]').forEach((input) => {
+        slots[input.dataset.planSlot] = input.value;
+      });
+      if (isStaticHost() || !token()) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'اصلاح برنامه روی سرور محلی ذخیره می‌شود';
+        }
+        return;
+      }
+      const res = await fetch('/api/coach/athlete-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({ athleteId: athlete.id, date: HNP.dateKey(focus), slots }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'اصلاح برنامه ذخیره نشد');
+        return;
+      }
+      showErr('');
+      athlete.athletePlan = data.athletePlan;
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'اصلاح برنامه ذخیره شد';
+      }
     }
     async function saveCoachNote() {
       const status = document.getElementById('note-status');

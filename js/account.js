@@ -803,7 +803,8 @@ const HNP = (() => {
     const end = new Date();
     end.setHours(12, 0, 0, 0);
     const start = new Date(end);
-    if (kind === 'week') start.setDate(end.getDate() - 6);
+    if (kind === 'day') start.setDate(end.getDate());
+    else if (kind === 'week') start.setDate(end.getDate() - 6);
     else if (kind === 'month') start.setDate(end.getDate() - 29);
     else if (kind === 'six') start.setMonth(end.getMonth() - 6);
     else start.setFullYear(end.getFullYear() - 1);

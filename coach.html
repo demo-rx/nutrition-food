@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=reviews-end1">
+  <link rel="stylesheet" href="css/platform.css?v=coach-sport1">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -26,6 +26,7 @@
       <button type="button" class="btn btn-secondary" id="own-photo-btn" hidden>عکس پروفایل بگذار</button>
       <input id="own-photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp" hidden>
       <input id="own-plan" type="file" accept=".txt,text/plain,application/pdf,image/*" hidden>
+      <input id="own-sport" type="file" accept=".txt,text/plain" hidden>
       <p class="coach-rate" id="rate"></p>
       <div class="coach-about" id="about"></div>
       <p class="note" id="own-msg" hidden></p>
@@ -98,6 +99,20 @@
           <p class="note" id="sport-buy-note">بعد از خرید فایل برنامه ورزشی مال تو می‌شود.</p>
         </div>
         <p class="note" id="sport-wait" hidden>برنامه ورزشی این مربی هنوز منتشر نشده.</p>
+        <div id="own-sport-tools" hidden>
+          <label class="own-plan-price-wrap">نام برنامه ورزشی
+            <input id="own-sport-name" type="text" maxlength="80" placeholder="مثلاً برنامه قدرتی">
+          </label>
+          <label class="own-plan-price-wrap">قیمت برنامه ورزشی (تومان)
+            <input id="own-sport-price" type="text" inputmode="numeric" maxlength="12" placeholder="مثلاً ۱۲۹۰۰۰">
+          </label>
+          <button type="button" class="btn btn-secondary" id="own-sport-pick">انتخاب فایل برنامه ورزشی</button>
+          <p class="note">فایل TXT برنامه را بگذار. اول پیش‌نویس می‌شود.</p>
+          <div class="own-plan-actions">
+            <button type="button" class="btn btn-primary" id="own-sport-publish">تأیید و بگذار برای فروش</button>
+            <button type="button" class="btn btn-secondary" id="own-sport-unpublish" hidden>از فروش بردار</button>
+          </div>
+        </div>
         <div class="coach-file" id="sport-file-box" hidden></div>
         <p id="sport-msg" class="note" hidden></p>
       </section>
@@ -126,7 +141,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/account.js?v=coach-pick1"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=coach-pick1"></script>
+  <script src="js/coaches-api.js?v=coach-sport1"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -353,6 +368,10 @@
       body.set('bio', fieldValue('bio'));
       body.set('planName', document.getElementById('diet-name').textContent.trim());
       body.set('planPrice', String(readPlanPriceInput()));
+      const sportName = document.getElementById('own-sport-name');
+      const sportPrice = document.getElementById('own-sport-price');
+      if (sportName) body.set('sportPlanName', sportName.value.trim());
+      if (sportPrice) body.set('sportPlanPrice', String(parsePlanPrice(sportPrice.value || 129000)));
       body.set('videos', JSON.stringify(collectVideos()));
       const saved = await HNP_COACHES.saveOwnCoach(id, body);
       if (!saved.ok) showOwnMsg(saved.error || 'ذخیره نشد');
@@ -593,19 +612,28 @@
       const sportWait = document.getElementById('sport-wait');
       const sportBox = document.getElementById('sport-file-box');
       const sportPriceLabel = formatPlanPrice(c.sportPlanPrice ?? 129000);
-      sportCard.hidden = isMine || !showBuy;
+      sportCard.hidden = !isMine && !showBuy;
       sportHead.hidden = false;
-      sportBuy.hidden = !showBuy;
-      document.getElementById('sport-name').textContent = liveSport
-        ? (c.sportPlanName || 'برنامه ورزشی این مربی')
-        : 'برنامه ورزشی این مربی هنوز منتشر نشده';
-      takeSport.hidden = !showBuy || ownedSport || !liveSport;
-      document.getElementById('sport-price').hidden = !showBuy || ownedSport || !liveSport;
+      sportHead.textContent = isMine ? 'برنامه ورزشی' : 'خرید برنامه ورزشی';
+      sportBuy.hidden = isMine || !showBuy;
+      const sportTools = document.getElementById('own-sport-tools');
+      sportTools.hidden = !isMine;
+      if (isMine) {
+        document.getElementById('own-sport-name').value = c.sportPlanName || '';
+        document.getElementById('own-sport-price').value = String(parsePlanPrice(c.sportPlanPrice ?? 129000));
+        document.getElementById('own-sport-unpublish').hidden = !(c.sportPlanFile && c.sportPlanPublished);
+        sportWait.hidden = Boolean(c.sportPlanFile);
+      }
+      document.getElementById('sport-name').textContent = isMine
+        ? (c.sportPlanName || 'نام برنامه ورزشی را بنویس')
+        : (liveSport ? (c.sportPlanName || 'برنامه ورزشی این مربی') : 'برنامه ورزشی این مربی هنوز منتشر نشده');
+      takeSport.hidden = isMine || !showBuy || ownedSport || !liveSport;
+      document.getElementById('sport-price').hidden = isMine || !showBuy || ownedSport || !liveSport;
       document.getElementById('sport-price').textContent = sportPriceLabel;
-      if (!liveSport) {
+      if (!isMine && !liveSport) {
         sportWait.hidden = false;
         sportWait.textContent = 'برنامه ورزشی این مربی هنوز منتشر نشده.';
-      } else {
+      } else if (!isMine) {
         sportWait.hidden = true;
         if (showBuy && !ownedSport) {
           takeSport.textContent = HNP.isPremium()
@@ -616,6 +644,9 @@
       if (ownedSport && liveSport && !isMine) {
         sportBox.hidden = false;
         sportBox.innerHTML = `<p>این برنامه ورزشی مال تو شد.</p><a class="btn btn-secondary" href="${esc(c.sportPlanFile)}" download>دانلود برنامه ورزشی</a>`;
+      } else if (isMine && c.sportPlanFile) {
+        sportBox.hidden = false;
+        sportBox.innerHTML = `<p class="note">فایل فعلی: <a href="${esc(c.sportPlanFile)}" target="_blank" rel="noopener">باز کردن</a>${c.sportPlanPublished ? '' : ' · هنوز برای فروش نیست'}</p>`;
       } else {
         sportBox.hidden = true;
       }
@@ -754,6 +785,36 @@
       const saved = await saveOwn(body);
       if (saved.ok) showOwnMsg('عکس پروفایل ذخیره شد.');
       document.getElementById('own-photo').value = '';
+    });
+    document.getElementById('own-sport-pick').addEventListener('click', () => {
+      document.getElementById('own-sport').click();
+    });
+    document.getElementById('own-sport').addEventListener('change', async () => {
+      const file = document.getElementById('own-sport').files[0];
+      if (!file) return;
+      showOwnMsg('در حال ذخیره برنامه ورزشی…');
+      const body = new FormData();
+      body.append('sport', file);
+      body.set('sportPublish', '0');
+      const saved = await saveOwn(body);
+      if (saved.ok) showOwnMsg('برنامه ورزشی به‌عنوان پیش‌نویس ذخیره شد.');
+      document.getElementById('own-sport').value = '';
+    });
+    document.getElementById('own-sport-publish').addEventListener('click', async () => {
+      if (!currentCoach?.sportPlanFile) {
+        showOwnMsg('اول فایل برنامه ورزشی را آماده کن.');
+        return;
+      }
+      const saved = await saveOwn();
+      if (!saved.ok) return;
+      const published = await HNP_COACHES.setOwnSportSale(id, true);
+      showOwnMsg(published.ok ? 'برنامه ورزشی برای فروش گذاشته شد.' : (published.error || 'انتشار نشد'));
+      if (published.ok) await load();
+    });
+    document.getElementById('own-sport-unpublish').addEventListener('click', async () => {
+      const done = await HNP_COACHES.setOwnSportSale(id, false);
+      showOwnMsg(done.ok ? 'برنامه ورزشی از فروش برداشته شد.' : (done.error || 'انجام نشد'));
+      if (done.ok) await load();
     });
     document.getElementById('own-plan').addEventListener('change', async () => {
       const file = document.getElementById('own-plan').files[0];

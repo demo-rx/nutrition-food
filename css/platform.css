@@ -317,6 +317,43 @@
   background: #fff;
 }
 .desk-field textarea { min-height: 88px; resize: vertical; }
+.desk-plan-card > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: var(--green-900);
+}
+.desk-plan-card > summary::-webkit-details-marker { display: none; }
+.desk-plan-card > summary span {
+  margin-inline-start: auto;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--green-700);
+}
+.desk-plan-card > summary::after {
+  content: '▾';
+  font-size: 0.9rem;
+}
+.desk-plan-card[open] > summary { margin-bottom: 0.55rem; }
+.desk-plan-card[open] > summary::after { content: '▴'; }
+.desk-diet-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.desk-diet-slot h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--green-900);
+}
+.desk-plan-card .plan-choice-row input {
+  min-height: 48px;
+}
 .desk-weight-chart {
   width: 100%;
   height: auto;
@@ -328,6 +365,28 @@
   flex-direction: column;
   gap: 0.45rem;
 }
+.desk-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+.desk-roster-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  border: 1px solid var(--green-100);
+  border-radius: 14px;
+  background: #fff;
+  padding: 0.7rem 0.85rem;
+  font-family: inherit;
+  text-align: right;
+  color: inherit;
+}
+.desk-roster-item span { color: #4b5563; font-size: 0.82rem; }
+.desk-roster-item.is-on { border-color: var(--green-600); background: #f0fdf4; }
 .desk-weight-list {
   margin: 0;
   padding-inline-start: 1.1rem;

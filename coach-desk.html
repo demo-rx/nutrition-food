@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=athlete-desk6">
+  <link rel="stylesheet" href="css/platform.css?v=desk-diet-choices1">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -18,9 +18,7 @@
       <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <main class="pad">
-      <p class="note" id="desk-hint">با اکانت خودت فقط ورزشکارهای خودت را می‌بینی. نام را بنویس و از فهرست انتخاب کن.</p>
-      <p class="note" id="coach-self" hidden></p>
-      <p class="note" id="coach-page-link" hidden></p>
+      <p class="note" id="desk-hint">با اکانت خودت فقط ورزشکارهای خودت را می‌بینی. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.</p>
       <label class="lookup" id="coach-field" hidden>مربی
         <input id="coach-lookup" type="search" placeholder="نام مربی را بنویس" autocomplete="off">
         <div id="coach-menu" class="lookup-menu" hidden></div>
@@ -30,6 +28,7 @@
         <div id="athlete-menu" class="lookup-menu" hidden></div>
       </label>
       <div class="range-switch">
+        <button type="button" class="tab" id="btn-day">روز</button>
         <button type="button" class="tab active" id="btn-week">هفته</button>
         <button type="button" class="tab" id="btn-month">ماه</button>
       </div>
@@ -60,10 +59,28 @@
       missed: 'ثبت نشده',
       extra: 'خارج از برنامه ثبت شده',
     };
+    const DIET_SLOTS = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
+    const DIET_LABEL = {
+      breakfast: 'صبحانه',
+      snackAm: 'میان‌وعده ۱',
+      lunch: 'ناهار',
+      snackPm: 'میان‌وعده ۲',
+      dinner: 'شام',
+      snackNight: 'در طول روز ۲ واحد میوه',
+    };
+    const DIET_PLACEHOLDER = {
+      breakfast: 'مثلاً تخم‌مرغ آب‌پز با سیب‌زمینی',
+      snackAm: 'مثلاً بادام و گردو',
+      lunch: 'مثلاً سینه مرغ با برنج',
+      snackPm: 'مثلاً جو دوسر و شیر',
+      dinner: 'مثلاً کباب کوبیده با نان',
+      snackNight: 'مثلاً سیب یا پرتقال',
+    };
     const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
     const JALALI_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
     let focus = new Date();
     let monthMode = false;
+    let dayMode = false;
     let coachId = new URLSearchParams(location.search).get('coach') || '';
     let athleteId = '';
     let review = null;
@@ -152,6 +169,10 @@
       focus = jalaliToGregorian(jy, jm, Math.min(j.jd, jalaliMonthLength(jy, jm)));
     }
     function visibleRange() {
+      if (dayMode) {
+        const key = HNP.dateKey(focus);
+        return { from: key, to: key };
+      }
       if (monthMode && I18N.getLang() === 'fa') {
         const j = gregorianToJalali(focus.getFullYear(), focus.getMonth() + 1, focus.getDate());
         const last = jalaliMonthLength(j.jy, j.jm);
@@ -208,39 +229,24 @@
     function paintDeskChrome(data) {
       const athletes = data.athletes || [];
       const coachField = document.getElementById('coach-field');
-      const coachSelf = document.getElementById('coach-self');
-      const pageLink = document.getElementById('coach-page-link');
       const hint = document.getElementById('desk-hint');
       const coachInput = document.getElementById('coach-lookup');
       const athleteInput = document.getElementById('athlete-lookup');
       const athlete = athletes.find((item) => item.id === athleteId);
       if (data.admin) {
         coachField.hidden = false;
-        coachSelf.hidden = true;
-        pageLink.hidden = true;
         hint.textContent = 'ادمین می‌تواند مربی را عوض کند. ورزشکار را از فهرست همان مربی انتخاب کن.';
         const coach = (data.coaches || []).find((item) => item.id === coachId);
         if (document.activeElement !== coachInput && coach) coachInput.value = coach.name;
       } else {
         coachField.hidden = true;
-        coachSelf.hidden = false;
-        coachSelf.textContent = data.coach?.name
-          ? `میز کار تو: ${data.coach.name}`
-          : 'میز کار مربی';
-        const ownId = data.coach?.id || coachId || (HNP.currentUser() || {}).coachDeskId || '';
-        if (ownId) {
-          pageLink.hidden = false;
-          pageLink.innerHTML = `<a href="coach.html?id=${encodeURIComponent(ownId)}">صفحهٔ عمومی خودت — عکس پروفایل و رژیم برای فروش</a>`;
-        } else {
-          pageLink.hidden = true;
-        }
         if (data.staticHost) {
           hint.textContent = athletes.length
-            ? `${athletes.length} ورزشکار داری. نام را بنویس و گزارش هفته یا ماه را ببین.`
+            ? `${athletes.length} ورزشکار داری. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.`
             : 'میز کار مربی باز است. وضعیت وعده ورزشکارها روی گیت وقتی سرور دیتابیس وصل شود کامل می‌شود.';
         } else {
           hint.textContent = athletes.length
-            ? `${athletes.length} ورزشکار داری. نام را بنویس و گزارش هفته یا ماه را ببین.`
+            ? `${athletes.length} ورزشکار داری. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.`
             : 'هنوز ورزشکاری رژیم تو را نگرفته. وقتی بگیرند اینجا می‌آیند.';
         }
       }
@@ -275,6 +281,7 @@
     }
     function periodTitle() {
       const range = visibleRange();
+      if (dayMode) return `گزارش روز · ${dayTitle(range.from)}`;
       if (monthMode) return `گزارش ماه · ${monthTitle(focus)}`;
       return `گزارش هفته · ${dayTitle(range.from)} تا ${dayTitle(range.to)}`;
     }
@@ -320,24 +327,61 @@
       const sportLine = sport.total
         ? `تمرین این روز: ${toPersianDigits(sport.done || 0)} از ${toPersianDigits(sport.total)}`
         : 'تمرین این روز ثبت نشده';
+      const sportRange = athlete.sportRange || {};
+      const sportRangeLine = sportRange.total
+        ? `تمرین این بازه: ${toPersianDigits(sportRange.done || 0)} از ${toPersianDigits(sportRange.total)} حرکت`
+        : 'در این بازه تمرین ثبت‌شده نیست';
+      const weightHistory = (athlete.weights || []).slice(0, 8).map((row) => `<li>${esc(row.date)}: ${toPersianDigits(row.kg)} کیلو</li>`).join('');
       const missed = (athlete.days || []).reduce((sum, item) => sum + (item.slots || []).filter((slot) => slot.status === 'missed').length, 0);
       const thread = (athlete.thread || []).slice(-8).map((item) => {
         const who = item.from === 'coach' ? 'تو' : 'ورزشکار';
         return `<div class="my-coach-note"><strong>${who}</strong><p>${esc(item.text)}</p></div>`;
       }).join('') || '<p class="note">هنوز پیامی رد و بدل نشده.</p>';
-      const planDay = athlete.athletePlan?.days?.[key] || {};
-      const planFields = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'].map((slot) => {
-        const current = planDay[slot]?.name || (slots.find((item) => item.slot === slot) || {}).planned || '';
-        const label = { breakfast: 'صبحانه', snackAm: 'میان‌وعده ۱', lunch: 'ناهار', snackPm: 'میان‌وعده ۲', dinner: 'شام', snackNight: 'قبل خواب' }[slot];
-        return `<label class="desk-field">${label}<input data-plan-slot="${slot}" value="${esc(current)}"></label>`;
-      }).join('');
+      const dietMenu = dietMenuOf(athlete);
+      const planFields = DIET_SLOTS.map((slot) => dietSlotHtml(slot, dietMenu[slot] || [])).join('');
+      const dietStatus = athlete.athletePlan?.dietStatus || '';
+      const sportStatus = athlete.athletePlan?.sportStatus || '';
+      const dietBought = Boolean(athlete.athletePlan?.dietBought);
+      const statusText = { pending: 'منتظر تأیید ورزشکار', accepted: 'ورزشکار قبول کرد', declined: 'ورزشکار رد کرد' };
+      const dietStatusLabel = dietStatus === 'pending' && !dietBought ? 'منتظر خرید ورزشکار' : (statusText[dietStatus] || '');
+      const sportDay = athlete.athletePlan?.sportDays?.[key] || {};
+      const sportMoves = (sportDay.exercises || []).map((item) => item.name || item).join('\n');
+      const dietFilled = DIET_SLOTS.some((slot) => (dietMenu[slot] || []).some((item) => String(item || '').trim()));
+      const sportFilled = Boolean(String(sportDay.title || '').trim() || String(sportMoves).trim());
       return `
+        <details class="price-card desk-note desk-plan-card"${dietFilled ? ' open' : ''}>
+          <summary>برنامه غذایی همین ورزشکار<span>${dietFilled ? 'پر' : 'خالی'}</span></summary>
+          <p class="note">برای همین شاگرد دستی بنویس. هر وعده چند انتخاب دارد. بفرست تا ۳۰ روز برود. ورزشکار بخرد و تأیید کند، بعد وارد برنامه غذایی‌اش می‌شود. رژیم فروش عمومی عوض نمی‌شود.</p>
+          ${dietStatusLabel ? `<p class="note">${esc(dietStatusLabel)}</p>` : ''}
+          ${planFields}
+          <label class="desk-field">نکته‌ها، سالاد، جایگزینی
+            <textarea id="athlete-diet-notes" maxlength="2000" placeholder="مثلاً قبل ناهار سالاد، ۳۰ گرم نان = ۱۰۰ گرم سیب‌زمینی">${esc(athlete.athletePlan?.dietNotes || '')}</textarea>
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan">تأیید و بفرست برنامه غذایی این ماه</button>
+          <p class="note" id="athlete-plan-status" hidden></p>
+        </details>
+        <details class="price-card desk-note desk-plan-card"${sportFilled ? ' open' : ''}>
+          <summary>برنامه ورزشی همین ورزشکار<span>${sportFilled ? 'پر' : 'خالی'}</span></summary>
+          <p class="note">حرکت‌ها را خط‌به‌خط بنویس. تا ورزشکار قبول نکند وارد برنامه ورزشی‌اش نمی‌شود.</p>
+          ${sportStatus ? `<p class="note">${esc(statusText[sportStatus] || '')}</p>` : ''}
+          <label class="desk-field">عنوان تمرین
+            <input id="athlete-sport-title" value="${esc(sportDay.title || '')}" placeholder="مثلاً سینه و پشت بازو">
+          </label>
+          <label class="desk-field">حرکت‌ها
+            <textarea id="athlete-sport-moves" placeholder="هر حرکت در یک خط">${esc(sportMoves)}</textarea>
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-save-athlete-sport">تأیید و بفرست برنامه ورزشی</button>
+          <button type="button" class="btn btn-secondary" id="btn-save-athlete-sport-week">همین تمرین را برای ۶ روز بعد هم بفرست</button>
+          <p class="note" id="athlete-sport-status" hidden></p>
+        </details>
         <article class="price-card">
           <h2>${esc(athlete.name)}</h2>
           <p class="note">${esc(periodTitle())}${athlete.planTaken ? '' : ' · هنوز رژیم را نگرفته'}</p>
           <p class="note">${athlete.subscribed ? 'اشتراک فعال است' : 'اشتراک فعال نیست'} · ${athlete.planTaken ? 'رژیم را گرفته' : 'رژیم را نگرفته'}</p>
           <p class="note">${esc(weightLine)}</p>
+          ${weightHistory ? `<ul class="desk-weight-list">${weightHistory}</ul>` : ''}
           <p class="note">${esc(sportLine)}</p>
+          <p class="note">${esc(sportRangeLine)}</p>
           <p class="note">وعده ثبت‌نشده در این بازه: ${toPersianDigits(missed)}</p>
           ${countsHtml(periodCounts)}
           <h3 class="desk-day-title">${esc(dayTitle(key))}</h3>
@@ -357,13 +401,6 @@
           <textarea id="coach-note-text" maxlength="500" placeholder="مثلاً این هفته پروتئین صبحانه را جدی بگیر">${esc(athlete.note?.text || '')}</textarea>
           <button type="button" class="btn btn-primary" id="btn-save-note">ذخیره یادداشت</button>
           <p class="note" id="note-status" hidden></p>
-        </article>
-        <article class="price-card desk-note">
-          <h3>اصلاح برنامه همین ورزشکار</h3>
-          <p class="note">این اصلاح فقط برای همین شاگرد و همین روز ذخیره می‌شود. رژیم فروش عمومی عوض نمی‌شود.</p>
-          ${planFields}
-          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan">ذخیره اصلاح برنامه</button>
-          <p class="note" id="athlete-plan-status" hidden></p>
         </article>`;
     }
     function paintCalendar() {
@@ -391,6 +428,10 @@
         strip.querySelectorAll('[data-day]').forEach((btn) => {
           btn.addEventListener('click', () => {
             focus = new Date(`${btn.dataset.day}T12:00:00`);
+            if (dayMode) {
+              load();
+              return;
+            }
             paintCalendar();
             paintAthletes();
           });
@@ -444,15 +485,38 @@
         return;
       }
       const athlete = athletes.find((item) => item.id === athleteId);
-      list.innerHTML = athlete
+      const roster = `<div class="desk-roster">${athletes.map((item) => {
+        const flags = item.flags || {};
+        const bits = [
+          flags.loggedToday ? 'امروز ثبت کرده' : 'امروز ثبت نکرده',
+          flags.weightGap ? 'وزن با هدف فاصله دارد' : '',
+          flags.unanswered ? 'پیام بی‌جواب' : '',
+        ].filter(Boolean).join(' · ');
+        return `<button type="button" class="desk-roster-item${item.id === athleteId ? ' is-on' : ''}" data-athlete="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${esc(bits)}</span></button>`;
+      }).join('')}</div>`;
+      list.innerHTML = roster + (athlete
         ? athleteHtml(athlete)
-        : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>';
+        : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>');
+      list.querySelectorAll('[data-athlete]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          athleteId = btn.dataset.athlete;
+          const picked = athletes.find((item) => item.id === athleteId);
+          const input = document.getElementById('athlete-lookup');
+          if (input && picked) input.value = picked.name;
+          paintCalendar();
+          paintAthletes();
+        });
+      });
       const saveBtn = document.getElementById('btn-save-note');
       if (saveBtn) saveBtn.addEventListener('click', saveCoachNote);
       const replyBtn = document.getElementById('btn-save-reply');
       if (replyBtn) replyBtn.addEventListener('click', saveCoachReply);
       const planBtn = document.getElementById('btn-save-athlete-plan');
-      if (planBtn) planBtn.addEventListener('click', saveAthletePlan);
+      if (planBtn) planBtn.addEventListener('click', () => saveAthletePlan());
+      const sportBtn = document.getElementById('btn-save-athlete-sport');
+      if (sportBtn) sportBtn.addEventListener('click', () => saveAthleteSport(false));
+      const sportWeekBtn = document.getElementById('btn-save-athlete-sport-week');
+      if (sportWeekBtn) sportWeekBtn.addEventListener('click', () => saveAthleteSport(true));
     }
     async function saveCoachReply() {
       const status = document.getElementById('reply-status');
@@ -485,14 +549,95 @@
       athlete.thread = data.thread || athlete.thread;
       paintAthletes();
     }
+    function choiceList(raw) {
+      const source = Array.isArray(raw) ? raw : [raw];
+      const seen = new Set();
+      return source
+        .map((item) => String(item || '').replace(/\s+/g, ' ').trim())
+        .filter((item) => {
+          const key = item.toLowerCase();
+          if (!item || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 8);
+    }
+    function dietMenuOf(athlete) {
+      const saved = athlete?.athletePlan?.dietMenu;
+      if (saved && typeof saved === 'object' && DIET_SLOTS.some((slot) => choiceList(saved[slot]).length)) {
+        return Object.fromEntries(DIET_SLOTS.map((slot) => [slot, choiceList(saved[slot])]));
+      }
+      const days = athlete?.athletePlan?.days || {};
+      const first = Object.keys(days).sort().map((dayKey) => days[dayKey]).find((slots) => slots && Object.keys(slots).length) || {};
+      return Object.fromEntries(DIET_SLOTS.map((slot) => {
+        const planned = first[slot];
+        const choices = planned ? choiceList([planned.name, ...(planned.alts || [])]) : [];
+        return [slot, choices];
+      }));
+    }
+    function dietSlotHtml(slot, choices) {
+      const list = choices.length ? choices : [''];
+      return `<article class="desk-diet-slot" data-desk-slot="${slot}">
+        <h3>${esc(DIET_LABEL[slot])}</h3>
+        <div class="plan-choice-list">
+          ${list.map((choice, index) => `
+            ${index ? '<p class="plan-or">یا</p>' : ''}
+            <div class="plan-choice-row">
+              <input type="text" maxlength="240" data-plan-slot="${slot}" value="${esc(choice)}" placeholder="${esc(DIET_PLACEHOLDER[slot])}">
+              <button type="button" class="btn btn-secondary plan-choice-del" data-desk-choice-del="${slot}" ${list.length < 2 ? 'hidden' : ''}>حذف</button>
+            </div>
+          `).join('')}
+        </div>
+        <button type="button" class="btn btn-secondary plan-choice-add" data-desk-choice-add="${slot}">افزودن گزینه</button>
+      </article>`;
+    }
+    function collectDietSlots() {
+      const slots = {};
+      DIET_SLOTS.forEach((slot) => {
+        slots[slot] = choiceList(Array.from(document.querySelectorAll(`[data-plan-slot="${slot}"]`)).map((input) => input.value));
+      });
+      return slots;
+    }
+    function addDeskChoice(slot) {
+      const block = document.querySelector(`[data-desk-slot="${slot}"] .plan-choice-list`);
+      if (!block) return;
+      const count = block.querySelectorAll('input').length;
+      if (count >= 8) return;
+      const wrap = document.createElement('div');
+      wrap.innerHTML = `<p class="plan-or">یا</p>
+        <div class="plan-choice-row">
+          <input type="text" maxlength="240" data-plan-slot="${slot}" value="" placeholder="${esc(DIET_PLACEHOLDER[slot])}">
+          <button type="button" class="btn btn-secondary plan-choice-del" data-desk-choice-del="${slot}">حذف</button>
+        </div>`;
+      while (wrap.firstChild) block.appendChild(wrap.firstChild);
+      block.querySelectorAll('.plan-choice-del').forEach((btn) => { btn.hidden = false; });
+      const newest = block.querySelector('.plan-choice-row:last-child input');
+      if (newest) newest.focus();
+    }
+    function delDeskChoice(btn) {
+      const row = btn.closest('.plan-choice-row');
+      const list = btn.closest('.plan-choice-list');
+      const prev = row?.previousElementSibling;
+      if (prev && prev.classList.contains('plan-or')) prev.remove();
+      row?.remove();
+      const rows = list ? list.querySelectorAll('.plan-choice-row') : [];
+      if (rows.length < 2) rows.forEach((item) => {
+        const del = item.querySelector('.plan-choice-del');
+        if (del) del.hidden = true;
+      });
+    }
     async function saveAthletePlan() {
       const status = document.getElementById('athlete-plan-status');
       const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
       if (!athlete) return;
-      const slots = {};
-      document.querySelectorAll('[data-plan-slot]').forEach((input) => {
-        slots[input.dataset.planSlot] = input.value;
-      });
+      const slots = collectDietSlots();
+      if (!DIET_SLOTS.some((slot) => (slots[slot] || []).length)) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'حداقل یک وعده با چند انتخاب بنویس';
+        }
+        return;
+      }
       if (isStaticHost() || !token()) {
         if (status) {
           status.hidden = false;
@@ -503,7 +648,13 @@
       const res = await fetch('/api/coach/athlete-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
-        body: JSON.stringify({ athleteId: athlete.id, date: HNP.dateKey(focus), slots }),
+        body: JSON.stringify({
+          athleteId: athlete.id,
+          date: HNP.dateKey(new Date()),
+          month: true,
+          slots,
+          notes: String(document.getElementById('athlete-diet-notes')?.value || '').trim(),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -514,7 +665,64 @@
       athlete.athletePlan = data.athletePlan;
       if (status) {
         status.hidden = false;
-        status.textContent = 'اصلاح برنامه ذخیره شد';
+        status.textContent = athlete.athletePlan?.dietBought
+          ? 'برنامه غذایی این ماه برای ورزشکار فرستاده شد. منتظر تأیید اوست.'
+          : 'برنامه غذایی این ماه برای ورزشکار فرستاده شد. منتظر خرید و تأیید اوست.';
+      }
+      const summary = document.querySelector('.desk-plan-card summary span');
+      if (summary) summary.textContent = 'پر';
+    }
+    function weekDatesFromFocus() {
+      return [1, 2, 3, 4, 5, 6].map((offset) => {
+        const next = new Date(focus);
+        next.setDate(focus.getDate() + offset);
+        return HNP.dateKey(next);
+      });
+    }
+    async function saveAthleteSport(alsoWeek) {
+      const status = document.getElementById('athlete-sport-status');
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      if (!athlete) return;
+      const title = String(document.getElementById('athlete-sport-title')?.value || '').trim();
+      const exercises = String(document.getElementById('athlete-sport-moves')?.value || '')
+        .split('\n')
+        .map((line) => line.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      if (!exercises.length) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'حداقل یک حرکت بنویس';
+        }
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'برنامه ورزشی روی سرور محلی فرستاده می‌شود';
+        }
+        return;
+      }
+      const res = await fetch('/api/coach/athlete-sport', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({
+          athleteId: athlete.id,
+          date: HNP.dateKey(focus),
+          dates: alsoWeek ? weekDatesFromFocus() : [],
+          title,
+          exercises,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'برنامه ورزشی فرستاده نشد');
+        return;
+      }
+      showErr('');
+      athlete.athletePlan = data.athletePlan;
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'برنامه ورزشی برای ورزشکار فرستاده شد. منتظر تأیید اوست.';
       }
     }
     async function saveCoachNote() {
@@ -632,26 +840,25 @@
       if (!athletes.some((item) => item.id === athleteId)) athleteId = athletes.length === 1 ? athletes[0].id : '';
       paintDeskChrome(data);
     }
-    document.getElementById('btn-week').addEventListener('click', () => {
-      monthMode = false;
-      document.getElementById('btn-week').classList.add('active');
-      document.getElementById('btn-month').classList.remove('active');
+    function setRangeMode(mode) {
+      dayMode = mode === 'day';
+      monthMode = mode === 'month';
+      document.getElementById('btn-day').classList.toggle('active', dayMode);
+      document.getElementById('btn-week').classList.toggle('active', mode === 'week');
+      document.getElementById('btn-month').classList.toggle('active', monthMode);
       load();
-    });
-    document.getElementById('btn-month').addEventListener('click', () => {
-      monthMode = true;
-      document.getElementById('btn-month').classList.add('active');
-      document.getElementById('btn-week').classList.remove('active');
-      load();
-    });
+    }
+    document.getElementById('btn-day').addEventListener('click', () => setRangeMode('day'));
+    document.getElementById('btn-week').addEventListener('click', () => setRangeMode('week'));
+    document.getElementById('btn-month').addEventListener('click', () => setRangeMode('month'));
     document.getElementById('prev').addEventListener('click', () => {
       if (monthMode) shiftMonth(-1);
-      else focus.setDate(focus.getDate() - 7);
+      else focus.setDate(focus.getDate() - (dayMode ? 1 : 7));
       load();
     });
     document.getElementById('next').addEventListener('click', () => {
       if (monthMode) shiftMonth(1);
-      else focus.setDate(focus.getDate() + 7);
+      else focus.setDate(focus.getDate() + (dayMode ? 1 : 7));
       load();
     });
     bindLookup(
@@ -677,6 +884,18 @@
       }
     );
     document.addEventListener('click', (event) => {
+      const add = event.target.closest('[data-desk-choice-add]');
+      if (add) {
+        event.preventDefault();
+        addDeskChoice(add.dataset.deskChoiceAdd);
+        return;
+      }
+      const del = event.target.closest('[data-desk-choice-del]');
+      if (del) {
+        event.preventDefault();
+        delDeskChoice(del);
+        return;
+      }
       if (!event.target.closest('.lookup')) {
         document.querySelectorAll('.lookup-menu').forEach((menu) => { menu.hidden = true; });
       }

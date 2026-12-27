@@ -6,7 +6,7 @@
     lunch: 'ناهار',
     snackPm: 'میان‌وعده ۲',
     dinner: 'شام',
-    snackNight: 'قبل خواب',
+    snackNight: 'در طول روز ۲ واحد میوه',
   };
   const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
 
@@ -595,25 +595,86 @@
     </section>`;
   }
 
-  function athletePlanHtml(plan) {
-    const key = HNP.dateKey(new Date());
-    const slots = plan?.days?.[key];
-    if (!slots || typeof slots !== 'object') return '';
+  function dietPriceLabel(coach) {
+    const price = Number(coach?.planPrice ?? 99000);
+    return `${fa(price.toLocaleString('en-US'))} تومان`;
+  }
+
+  function dietPlanHtml(plan, coach) {
+    const status = plan?.dietStatus || '';
+    if (status === 'accepted') {
+      return `<section class="athlete-desk-card"><h3>برنامه غذایی مربی</h3><p class="note">این برنامه را خریدی، قبول کردی و وارد برنامه غذایی‌ات شد.</p></section>`;
+    }
+    if (status === 'declined') {
+      return `<section class="athlete-desk-card"><h3>برنامه غذایی مربی</h3><p class="note">این برنامه را رد کردی. برنامه غذایی‌ات عوض نشد.</p></section>`;
+    }
+    if (status !== 'pending') return '';
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.days || {}).filter((key) => key >= today).sort();
+    if (!dates.length) return '';
+    const menu = plan?.dietMenu && typeof plan.dietMenu === 'object' ? plan.dietMenu : {};
+    const firstDay = plan.days[dates[0]] || {};
     const lines = (HNP.SLOT_ORDER || []).map((slot) => {
-      const name = slots[slot]?.name;
-      return name ? `<li>${esc(slotLabel(slot))}: ${esc(name)}</li>` : '';
+      const saved = Array.isArray(menu[slot]) ? menu[slot] : [];
+      const planned = firstDay[slot];
+      const choices = (saved.length ? saved : [planned?.name, ...(planned?.alts || [])])
+        .map((item) => String(item || '').trim())
+        .filter(Boolean);
+      if (!choices.length) return '';
+      return `<li><b>${esc(slot === 'snackNight' ? SLOT_FA.snackNight : slotLabel(slot))}:</b> ${choices.map(esc).join(' یا ')}</li>`;
     }).filter(Boolean);
     if (!lines.length) return '';
+    const notes = String(plan?.dietNotes || '').trim();
+    const bought = Boolean(plan?.dietBought);
+    const buyLabel = window.HNP && HNP.isPremium()
+      ? 'خرید برنامه غذایی'
+      : `خرید برنامه غذایی — ${dietPriceLabel(coach)}`;
     return `<section class="athlete-desk-card">
-      <h3>اصلاح برنامه امروز توسط مربی</h3>
+      <h3>برنامه غذایی مربی</h3>
+      <p class="note">${bought ? 'خریدی. اگر تأیید کنی وارد برنامه غذایی‌ات می‌شود.' : 'اول بخر. بعد از خرید و تأیید، برنامه غذایی‌ات پر می‌شود.'}</p>
+      <p class="note">این برنامه برای ${fa(dates.length)} روز است. هر وعده چند انتخاب دارد.</p>
       <ul>${lines.join('')}</ul>
-      <button type="button" class="btn btn-primary" id="btn-apply-athlete-plan">اضافه کن به پلنر غذاییم</button>
+      ${notes ? `<p class="note">${esc(notes).replace(/\n/g, '<br>')}</p>` : ''}
+      ${bought
+        ? '<button type="button" class="btn btn-primary" id="btn-accept-diet-plan">تأیید و بگذار در برنامه غذایی</button>'
+        : `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>`}
+      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>
       <p class="note" id="athlete-plan-status" hidden></p>
     </section>`;
   }
 
-  function userCardsHtml(coachId, athletePlan) {
-    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${athletePlanHtml(athletePlan)}${messageHtml(coachId)}`;
+  function sportPlanHtml(plan) {
+    const status = plan?.sportStatus || '';
+    if (status === 'accepted') {
+      return `<section class="athlete-desk-card"><h3>برنامه ورزشی مربی</h3><p class="note">این برنامه را قبول کردی و وارد برنامه ورزشی‌ات شد.</p></section>`;
+    }
+    if (status === 'declined') {
+      return `<section class="athlete-desk-card"><h3>برنامه ورزشی مربی</h3><p class="note">این برنامه را رد کردی. برنامه ورزشی‌ات عوض نشد.</p></section>`;
+    }
+    if (status !== 'pending') return '';
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.sportDays || {}).filter((key) => key >= today).sort().slice(0, 7);
+    if (!dates.length) return '';
+    const blocks = dates.map((key) => {
+      const day = plan.sportDays[key] || {};
+      const lines = (day.exercises || []).map((item) => `<li>${esc(item.name || item)}</li>`).join('');
+      if (!lines) return '';
+      const title = key === today ? 'امروز' : new Date(`${key}T12:00:00`).toLocaleDateString('fa-IR');
+      return `<p class="my-coach-name">${esc(title)}${day.title ? ` · ${esc(day.title)}` : ''}</p><ul>${lines}</ul>`;
+    }).filter(Boolean);
+    if (!blocks.length) return '';
+    return `<section class="athlete-desk-card">
+      <h3>برنامه ورزشی مربی</h3>
+      <p class="note">اگر تأیید کنی وارد برنامه ورزشی‌ات می‌شود.</p>
+      ${blocks.join('')}
+      <button type="button" class="btn btn-primary" id="btn-accept-sport-plan">تأیید و بگذار در برنامه ورزشی</button>
+      <button type="button" class="btn btn-secondary" id="btn-decline-sport-plan">رد کن</button>
+      <p class="note" id="athlete-sport-status" hidden></p>
+    </section>`;
+  }
+
+  function userCardsHtml(coachId, athletePlan, coach) {
+    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${dietPlanHtml(athletePlan, coach)}${sportPlanHtml(athletePlan)}${messageHtml(coachId)}`;
   }
 
   async function saveTodayWeight() {
@@ -704,18 +765,126 @@
     }
   }
 
-  function applyAthletePlan(plan) {
-    const status = document.getElementById('athlete-plan-status');
-    const key = HNP.dateKey(new Date());
-    const slots = plan?.days?.[key];
-    if (!slots || typeof HNP.setCoachSlot !== 'function') return;
-    (HNP.SLOT_ORDER || []).forEach((slot) => {
-      const name = slots[slot]?.name;
-      if (name) HNP.setCoachSlot(key, slot, { name, alts: slots[slot].alts || [] });
+  function applyDietPlan(plan) {
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.days || {}).filter((key) => key >= today);
+    if (!dates.length || typeof HNP.setCoachSlot !== 'function') return false;
+    dates.forEach((key) => {
+      const slots = plan.days[key] || {};
+      (HNP.SLOT_ORDER || []).forEach((slot) => {
+        const name = slots[slot]?.name;
+        if (name) HNP.setCoachSlot(key, slot, { name, alts: slots[slot].alts || [] });
+      });
     });
+    return true;
+  }
+
+  function applySportPlan(plan) {
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.sportDays || {}).filter((key) => key >= today);
+    if (!dates.length) return false;
+    const key = `hnp-sport-plan::${sportScope()}`;
+    let sport = {};
+    try { sport = JSON.parse(localStorage.getItem(key) || '{}'); } catch { sport = {}; }
+    if (!sport.dates || typeof sport.dates !== 'object') sport.dates = {};
+    dates.forEach((date) => {
+      const day = plan.sportDays[date] || {};
+      sport.dates[date] = {
+        title: day.title || 'تمرین مربی',
+        exercises: (day.exercises || []).map((item) => ({ name: item.name || item, done: false })),
+      };
+    });
+    localStorage.setItem(key, JSON.stringify(sport));
+    const user = viewer();
+    if (user?.token && !isStaticHost()) {
+      fetch('/api/me/sport', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sport }),
+      }).catch(() => {});
+    }
+    return true;
+  }
+
+  async function answerAssignedPlan(kind, accept, plan) {
+    const status = document.getElementById(kind === 'sport' ? 'athlete-sport-status' : 'athlete-plan-status');
+    const user = viewer();
+    if (accept) {
+      if (kind === 'diet' && !plan?.dietBought) {
+        showDeskErr('اول برنامه غذایی را بخر');
+        return;
+      }
+      const already = kind === 'sport'
+        ? Boolean(Object.keys(plan?.sportDays || {}).length)
+        : todayDietLines(HNP.dateKey(new Date())).length > 0;
+      const ask = kind === 'sport'
+        ? 'این برنامه ورزشی وارد پلنر ورزشی‌ات شود؟'
+        : (already ? 'برنامه غذایی فعلی عوض شود و برنامه مربی جایش بنشیند؟' : 'این برنامه وارد برنامه غذایی‌ات شود؟');
+      if (!window.confirm(ask)) return;
+    }
+    if (user?.token && !isStaticHost()) {
+      try {
+        const res = await fetch('/api/me/assigned-plan', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, accept }),
+        });
+        const data = await readJson(res);
+        if (!res.ok) {
+          showDeskErr(data?.error || 'تأیید ثبت نشد');
+          return;
+        }
+      } catch {
+        showDeskErr('تأیید ثبت نشد');
+        return;
+      }
+    }
+    if (accept) {
+      if (kind === 'sport') applySportPlan(plan);
+      else applyDietPlan(plan);
+    }
     if (status) {
       status.hidden = false;
-      status.textContent = 'اصلاح مربی به پلنر غذایی اضافه شد';
+      status.textContent = accept
+        ? (kind === 'sport' ? 'برنامه وارد پلنر ورزشی شد' : 'برنامه وارد پلنر غذایی شد')
+        : 'برنامه رد شد و پلنر عوض نشد';
+    }
+    await paintAthleteDesk();
+  }
+
+  async function buyAssignedDiet() {
+    const status = document.getElementById('athlete-plan-status');
+    const user = viewer();
+    if (!user?.token || isStaticHost()) {
+      showDeskErr('خرید برنامه روی سرور محلی انجام می‌شود');
+      return;
+    }
+    if (!HNP.isPremium()) {
+      location.href = 'subscribe.html?next=' + encodeURIComponent('athlete-desk.html?buy=diet');
+      return;
+    }
+    if (status) {
+      status.hidden = false;
+      status.textContent = 'در حال ثبت خرید…';
+    }
+    try {
+      const res = await fetch('/api/me/assigned-diet-buy', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        showDeskErr(data?.error || 'خرید ثبت نشد');
+        if (status) status.hidden = true;
+        return;
+      }
+      if (data?.user) HNP.applyServerUser({ user: data.user, token: user.token });
+      showDeskErr('');
+      await paintAthleteDesk();
+    } catch {
+      showDeskErr('خرید ثبت نشد');
+      if (status) status.hidden = true;
     }
   }
 
@@ -726,8 +895,16 @@
     if (weightBtn) weightBtn.addEventListener('click', () => saveTodayWeight());
     const messageBtn = document.getElementById('btn-save-message');
     if (messageBtn) messageBtn.addEventListener('click', () => saveAthleteMessage(coachId));
-    const planBtn = document.getElementById('btn-apply-athlete-plan');
-    if (planBtn) planBtn.addEventListener('click', () => applyAthletePlan(athletePlan));
+    const buyDiet = document.getElementById('btn-buy-diet-plan');
+    if (buyDiet) buyDiet.addEventListener('click', () => buyAssignedDiet());
+    const acceptDiet = document.getElementById('btn-accept-diet-plan');
+    if (acceptDiet) acceptDiet.addEventListener('click', () => answerAssignedPlan('diet', true, athletePlan));
+    const declineDiet = document.getElementById('btn-decline-diet-plan');
+    if (declineDiet) declineDiet.addEventListener('click', () => answerAssignedPlan('diet', false, athletePlan));
+    const acceptSport = document.getElementById('btn-accept-sport-plan');
+    if (acceptSport) acceptSport.addEventListener('click', () => answerAssignedPlan('sport', true, athletePlan));
+    const declineSport = document.getElementById('btn-decline-sport-plan');
+    if (declineSport) declineSport.addEventListener('click', () => answerAssignedPlan('sport', false, athletePlan));
   }
 
   function actionsHtml(coach) {
@@ -783,7 +960,8 @@
     const sportHtml = bits.sport
       ? linesHtml(bits.sport)
       : '<p class="my-coach-empty">برنامه ورزشی امروز در فایل مربی پیدا نشد.</p>';
-    const canAddDiet = Boolean(bits.dietFile);
+    const assignedDiet = state.athletePlan?.dietStatus || '';
+    const canAddDiet = Boolean(bits.dietFile) && assignedDiet !== 'pending' && assignedDiet !== 'accepted';
     box.innerHTML = `
       <section class="athlete-desk-card">
         <div class="my-coach-head">
@@ -806,7 +984,7 @@
         ${sportHtml}
         ${bits.sportFile ? '<button type="button" class="btn btn-primary" id="btn-add-sport">اضافه کن به پلنر ورزشی</button>' : ''}
       </section>
-      ${userCardsHtml(state.coachId, state.athletePlan)}
+      ${userCardsHtml(state.coachId, state.athletePlan, state.coach)}
       ${ownedFilesHtml('diet')}
       ${ownedFilesHtml('sport')}
       <section class="athlete-desk-card">
@@ -825,6 +1003,11 @@
   async function boot() {
     if (!window.HNP) return;
     await paintAthleteDesk();
+    const params = new URLSearchParams(location.search);
+    if (params.get('buy') === 'diet' && HNP.isPremium() && document.getElementById('btn-buy-diet-plan')) {
+      history.replaceState({}, '', 'athlete-desk.html');
+      await buyAssignedDiet();
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

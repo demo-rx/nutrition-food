@@ -51,7 +51,7 @@
       athleteCount: Number(coach.athleteCount) || 0,
       owner: Boolean(coach.owner),
       planPublished: Boolean(coach.planPublished || coach.planFile),
-      sportPlanPublished: Boolean(coach.sportPlanPublished || coach.sportPlanFile),
+      sportPlanPublished: Boolean(coach.sportPlanPublished),
       planTable: coach.planTable || null,
       planPrice: (() => {
         if (Number(coach.planPrice) > 0) return Number(coach.planPrice);
@@ -343,6 +343,22 @@
     }
   }
 
+  async function setOwnSportSale(id, publish) {
+    const token = (window.HNP && HNP.currentUser() || {}).token;
+    if (!token) return { ok: false, error: 'وارد شو' };
+    try {
+      const response = await fetch(
+        `${apiBase()}/api/coaches/${encodeURIComponent(id)}/self/${publish ? 'sport-publish' : 'sport-unpublish'}`,
+        { method: 'POST', headers: { Authorization: 'Bearer ' + token } }
+      );
+      const data = await readJson(response);
+      if (response.ok) return { ok: true, coach: data?.coach ? normalizeCoach(data.coach) : null };
+      return { ok: false, error: data?.error || 'انجام نشد' };
+    } catch {
+      return { ok: false, error: 'انجام نشد. سرور لوکال را روشن کن.' };
+    }
+  }
+
   async function setOwnPlanSale(id, publish) {
     const token = (window.HNP && HNP.currentUser() || {}).token;
     if (!token) return { ok: false, error: 'وارد شو' };
@@ -369,6 +385,7 @@
     clearCoach,
     saveOwnCoach,
     setOwnPlanSale,
+    setOwnSportSale,
     publicAsset,
   };
 })();

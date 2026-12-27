@@ -372,6 +372,108 @@ function athletePlanOf(user, coachId) {
   return plan && typeof plan === 'object' ? plan : null;
 }
 
+function choiceList(raw) {
+  const source = Array.isArray(raw)
+    ? raw
+    : (raw && typeof raw === 'object'
+      ? [raw.name, ...(Array.isArray(raw.alts) ? raw.alts : String(raw.alts || '').split(/[,،]/))]
+      : [raw]);
+  const seen = new Set();
+  return source
+    .map((item) => String(item || '').replace(/\s+/g, ' ').trim().slice(0, 240))
+    .filter((item) => {
+      const key = item.toLowerCase();
+      if (!item || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 8);
+}
+
+function slotFromChoices(choices) {
+  if (!choices.length) return null;
+  return { name: choices[0], alts: choices.slice(1) };
+}
+
+function menuFromDays(days) {
+  const first = Object.keys(days || {}).sort().map((key) => days[key]).find((slots) => slots && typeof slots === 'object' && Object.keys(slots).length);
+  if (!first) return {};
+  const menu = {};
+  SLOT_ORDER.forEach((slot) => {
+    const choices = choiceList(first[slot]);
+    if (choices.length) menu[slot] = choices;
+  });
+  return menu;
+}
+
+function monthDatesFrom(startKey) {
+  const start = parseDateKey(startKey) || new Date();
+  start.setHours(12, 0, 0, 0);
+  const dates = [];
+  for (let i = 0; i < 30; i += 1) {
+    const next = new Date(start);
+    next.setDate(start.getDate() + i);
+    dates.push(dateKey(next));
+  }
+  return dates;
+}
+
+function assignedPlanView(plan) {
+  if (!plan || typeof plan !== 'object') return null;
+  const days = plan.days && typeof plan.days === 'object' ? plan.days : {};
+  const sportDays = plan.sportDays && typeof plan.sportDays === 'object' ? plan.sportDays : {};
+  const storedMenu = plan.dietMenu && typeof plan.dietMenu === 'object' ? plan.dietMenu : {};
+  const dietMenu = SLOT_ORDER.some((slot) => choiceList(storedMenu[slot]).length) ? storedMenu : menuFromDays(days);
+  return {
+    days,
+    sportDays,
+    dietMenu,
+    dietNotes: String(plan.dietNotes || ''),
+    coachName: plan.coachName || '',
+    at: plan.at || null,
+    dietStatus: plan.dietStatus || (Object.keys(days).length ? 'pending' : ''),
+    sportStatus: plan.sportStatus || (Object.keys(sportDays).length ? 'pending' : ''),
+    dietBought: Boolean(plan.dietBought) || plan.dietStatus === 'accepted',
+    dietAt: plan.dietAt || plan.at || null,
+    sportAt: plan.sportAt || null,
+  };
+}
+
+function normalizeSportDay(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const title = String(source.title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const list = Array.isArray(source.exercises)
+    ? source.exercises
+    : String(source.exercises || source.moves || '').split('\n');
+  const exercises = list
+    .map((item) => String(item?.name || item || '').replace(/\s+/g, ' ').trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((name) => ({ name, done: false }));
+  return { title: title || 'تمرین مربی', exercises };
+}
+
+function ensureAthletePlan(athlete, coach) {
+  if (!athlete.athletePlans || typeof athlete.athletePlans !== 'object') athlete.athletePlans = {};
+  const prev = athlete.athletePlans[coach.id] && typeof athlete.athletePlans[coach.id] === 'object'
+    ? athlete.athletePlans[coach.id]
+    : {};
+  athlete.athletePlans[coach.id] = {
+    days: prev.days && typeof prev.days === 'object' ? prev.days : {},
+    sportDays: prev.sportDays && typeof prev.sportDays === 'object' ? prev.sportDays : {},
+    dietMenu: prev.dietMenu && typeof prev.dietMenu === 'object' ? prev.dietMenu : menuFromDays(prev.days),
+    dietNotes: String(prev.dietNotes || ''),
+    coachName: coach.name || prev.coachName || '',
+    at: prev.at || null,
+    dietStatus: prev.dietStatus || '',
+    sportStatus: prev.sportStatus || '',
+    dietBought: Boolean(prev.dietBought) || prev.dietStatus === 'accepted',
+    dietAt: prev.dietAt || null,
+    sportAt: prev.sportAt || null,
+  };
+  return athlete.athletePlans[coach.id];
+}
+
 function sportToday(user, dayKey) {
   const sport = user?.sportPlan && typeof user.sportPlan === 'object' ? user.sportPlan : {};
   const day = sport.dates && sport.dates[dayKey];
@@ -384,11 +486,36 @@ function sportToday(user, dayKey) {
   };
 }
 
+function sportRange(user, dates) {
+  return (dates || []).reduce((sum, dayKey) => {
+    const day = sportToday(user, dayKey);
+    sum.total += day.total;
+    sum.done += day.done;
+    if (day.total) sum.days += 1;
+    return sum;
+  }, { total: 0, done: 0, days: 0 });
+}
+
+function athleteFlags(user, review) {
+  const today = dateKey(new Date());
+  const todayLog = user.bundle?.log?.[today] || {};
+  const loggedToday = SLOT_ORDER.some((slot) => Array.isArray(todayLog[slot]) && todayLog[slot].length);
+  const latest = review.latestWeight;
+  const target = Number(review.targetWeight);
+  const weightGap = Boolean(latest && target > 0 && Math.abs(Number(latest.kg) - target) >= 1);
+  const last = (review.thread || [])[review.thread.length - 1];
+  return {
+    loggedToday,
+    weightGap,
+    unanswered: Boolean(last && last.from === 'athlete'),
+  };
+}
+
 function findAthleteById(data, athleteId) {
   return Object.values(data.users || {}).find((user) => user.id === athleteId) || null;
 }
 
-function athleteReview(user, dates) {
+function athleteReview(user, dates, focusKey) {
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
   const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim() || user.name || user.email;
   const plan = user.bundle?.plan || {};
@@ -406,8 +533,8 @@ function athleteReview(user, dates) {
   const weights = Array.isArray(user.weightLog)
     ? user.weightLog.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12)
     : [];
-  const today = dates.includes(dateKey(new Date())) ? dateKey(new Date()) : dates[dates.length - 1];
-  return {
+  const focus = focusKey && dates.includes(focusKey) ? focusKey : (dates.includes(dateKey(new Date())) ? dateKey(new Date()) : dates[dates.length - 1]);
+  const review = {
     id: user.id,
     name,
     email: user.email,
@@ -417,13 +544,16 @@ function athleteReview(user, dates) {
     goal: profile.goal || '',
     weights,
     latestWeight: weights[0] || null,
-    sport: sportToday(user, today),
+    sport: sportToday(user, focus),
+    sportRange: sportRange(user, dates),
     thread: coachThread(user, user.coachId),
-    athletePlan: athletePlanOf(user, user.coachId),
+    athletePlan: assignedPlanView(athletePlanOf(user, user.coachId)),
     counts,
     days,
     note: note ? { text: note.text, at: note.at } : null,
   };
+  review.flags = athleteFlags(user, review);
+  return review;
 }
 
 function requireCoachOwner(req, res, coachId) {
@@ -807,8 +937,36 @@ function mountPlatform(app) {
       note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || '' } : null,
       thread: coachId ? coachThread(ctx.user, coachId) : [],
       weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [],
-      athletePlan: coachId ? athletePlanOf(ctx.user, coachId) : null,
+      athletePlan: coachId ? assignedPlanView(athletePlanOf(ctx.user, coachId)) : null,
     });
+  });
+
+  app.post('/api/me/assigned-plan', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') return res.status(403).json({ error: 'تأیید برنامه فقط برای ورزشکار است' });
+    const coachId = String(ctx.user.coachId || '');
+    if (!coachId) return res.status(400).json({ error: 'اول مربی را انتخاب کن' });
+    const kind = String(req.body?.kind || '') === 'sport' ? 'sport' : 'diet';
+    const accept = Boolean(req.body?.accept);
+    const plan = athletePlanOf(ctx.user, coachId);
+    if (!plan) return res.status(404).json({ error: 'برنامه‌ای از مربی نرسیده' });
+    if (kind === 'sport') {
+      if (!plan.sportDays || !Object.keys(plan.sportDays).length) return res.status(400).json({ error: 'برنامه ورزشی نرسیده' });
+      plan.sportStatus = accept ? 'accepted' : 'declined';
+      plan.sportAt = Date.now();
+    } else {
+      if (!plan.days || !Object.keys(plan.days).length) return res.status(400).json({ error: 'برنامه غذایی نرسیده' });
+      const bought = Boolean(plan.dietBought) || plan.dietStatus === 'accepted';
+      if (accept && !bought) return res.status(400).json({ error: 'اول برنامه غذایی را بخر' });
+      plan.dietBought = bought;
+      plan.dietStatus = accept ? 'accepted' : 'declined';
+      plan.dietAt = Date.now();
+    }
+    if (!ctx.user.athletePlans || typeof ctx.user.athletePlans !== 'object') ctx.user.athletePlans = {};
+    ctx.user.athletePlans[coachId] = plan;
+    store.save(ctx.data);
+    res.json({ athletePlan: assignedPlanView(plan) });
   });
 
   app.get('/api/coach/note', (req, res) => {
@@ -883,23 +1041,82 @@ function mountPlatform(app) {
       : allowed[0];
     if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
     const date = String(req.body?.date || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'تاریخ درست نیست' });
+    const extraDates = Array.isArray(req.body?.dates) ? req.body.dates : [];
+    const dates = [date, ...extraDates].map((item) => String(item || '').trim()).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
+    const monthSend = Boolean(req.body?.month);
+    const uniqueDates = monthSend
+      ? monthDatesFrom(date || dateKey(new Date()))
+      : [...new Set(dates)].slice(0, 14);
+    if (!uniqueDates.length) return res.status(400).json({ error: 'تاریخ درست نیست' });
     const slotsIn = req.body?.slots && typeof req.body.slots === 'object' ? req.body.slots : {};
     const slots = {};
+    const dietMenu = {};
     SLOT_ORDER.forEach((slot) => {
-      const name = String(slotsIn[slot] || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-      if (name) slots[slot] = { name, alts: [] };
+      const choices = choiceList(slotsIn[slot]);
+      if (!choices.length) return;
+      dietMenu[slot] = choices;
+      slots[slot] = slotFromChoices(choices);
     });
-    if (!Object.keys(slots).length) return res.status(400).json({ error: 'حداقل یک وعده برای این روز بنویس' });
-    if (!athlete.athletePlans || typeof athlete.athletePlans !== 'object') athlete.athletePlans = {};
-    const prev = athlete.athletePlans[coach.id] && typeof athlete.athletePlans[coach.id] === 'object'
-      ? athlete.athletePlans[coach.id]
-      : { days: {} };
-    const days = prev.days && typeof prev.days === 'object' ? prev.days : {};
-    days[date] = slots;
-    athlete.athletePlans[coach.id] = { days, at: Date.now(), coachName: coach.name || '' };
+    if (!Object.keys(slots).length) return res.status(400).json({ error: 'حداقل یک وعده با چند انتخاب بنویس' });
+    const plan = ensureAthletePlan(athlete, coach);
+    if (monthSend) plan.days = {};
+    uniqueDates.forEach((item) => { plan.days[item] = slots; });
+    plan.dietMenu = dietMenu;
+    plan.dietNotes = String(req.body?.notes || '').replace(/\r/g, '').trim().slice(0, 2000);
+    plan.coachName = coach.name || '';
+    plan.at = Date.now();
+    plan.dietAt = plan.at;
+    plan.dietStatus = 'pending';
+    plan.dietBought = Boolean(plan.dietBought);
     store.save(ctx.data);
-    res.json({ athletePlan: athlete.athletePlans[coach.id] });
+    res.json({ athletePlan: assignedPlanView(plan) });
+  });
+
+  app.post('/api/me/assigned-diet-buy', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') return res.status(403).json({ error: 'خرید برنامه فقط برای ورزشکار است' });
+    const coachId = String(ctx.user.coachId || '');
+    if (!coachId) return res.status(400).json({ error: 'اول مربی را انتخاب کن' });
+    const plan = athletePlanOf(ctx.user, coachId);
+    if (!plan || !plan.days || !Object.keys(plan.days).length) {
+      return res.status(404).json({ error: 'مربی هنوز برنامه غذایی برایت ننوشته' });
+    }
+    plan.dietBought = true;
+    const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
+    ctx.user.planTaken = true;
+    ctx.user.ownedDiet = { ...ownedDiet, [coachId]: true };
+    if (!ctx.user.athletePlans || typeof ctx.user.athletePlans !== 'object') ctx.user.athletePlans = {};
+    ctx.user.athletePlans[coachId] = plan;
+    store.save(ctx.data);
+    res.json({ athletePlan: assignedPlanView(plan), user: store.publicUser(ctx.user) });
+  });
+
+  app.post('/api/coach/athlete-sport', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
+      : allowed[0];
+    if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const date = String(req.body?.date || '').trim();
+    const extraDates = Array.isArray(req.body?.dates) ? req.body.dates : [];
+    const dates = [date, ...extraDates].map((item) => String(item || '').trim()).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
+    const uniqueDates = [...new Set(dates)].slice(0, 14);
+    if (!uniqueDates.length) return res.status(400).json({ error: 'تاریخ درست نیست' });
+    const day = normalizeSportDay(req.body || {});
+    if (!day.exercises.length) return res.status(400).json({ error: 'حداقل یک حرکت برای این روز بنویس' });
+    const plan = ensureAthletePlan(athlete, coach);
+    uniqueDates.forEach((item) => { plan.sportDays[item] = day; });
+    plan.coachName = coach.name || '';
+    plan.sportAt = Date.now();
+    plan.sportStatus = 'pending';
+    store.save(ctx.data);
+    res.json({ athletePlan: assignedPlanView(plan) });
   });
 
   app.get('/api/coach/review', (req, res) => {
@@ -917,9 +1134,10 @@ function mountPlatform(app) {
     const to = parseDateKey(req.query.to);
     const date = parseDateKey(req.query.date) || new Date();
     const dates = from && to ? rangeDates(from, to) : weekDates(date);
+    const focusKey = dateKey(date);
     const athletes = Object.values(ctx.data.users)
       .filter((user) => user.role !== 'coach' && user.coachId === coach.id)
-      .map((user) => athleteReview(user, dates))
+      .map((user) => athleteReview(user, dates, focusKey))
       .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     res.json({
       coach: { id: coach.id, name: coach.name, photo: coach.photo || '' },
@@ -954,6 +1172,7 @@ function mountPlatform(app) {
   app.post('/api/coaches/:id/self', uploadDraft.fields([
     { name: 'photo', maxCount: 1 },
     { name: 'plan', maxCount: 1 },
+    { name: 'sport', maxCount: 1 },
   ]), (req, res) => {
     const ctx = requireCoachOwner(req, res, req.params.id);
     if (!ctx) return;
@@ -971,8 +1190,12 @@ function mountPlatform(app) {
     coach.audience = text('audience', coach.audience || '', 200);
     coach.bio = text('bio', coach.bio || '', 800);
     coach.planName = text('planName', coach.planName || '', 80);
+    coach.sportPlanName = text('sportPlanName', coach.sportPlanName || '', 80);
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'planPrice')) {
       coach.planPrice = normalizePlanPrice(req.body.planPrice);
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'sportPlanPrice')) {
+      coach.sportPlanPrice = normalizePlanPrice(req.body.sportPlanPrice);
     }
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'videos')) {
       let raw = req.body.videos;
@@ -1020,6 +1243,17 @@ function mountPlatform(app) {
       coach.planPublished = wantPublish;
       if (!coach.planName) coach.planName = `رژیم ${coach.name}`;
     }
+    const sport = req.files?.sport?.[0];
+    if (sport) {
+      const ext = safeExt(sport.originalname, sport.mimetype);
+      if (ext !== '.txt') return res.status(400).json({ error: 'برنامه ورزشی را فایل متنی TXT بگذار' });
+      fs.mkdirSync(PUBLIC_PLAN_DIR, { recursive: true });
+      const publicName = `${coach.id}-sport.txt`;
+      fs.writeFileSync(path.join(PUBLIC_PLAN_DIR, publicName), sport.buffer);
+      coach.sportPlanFile = `/assets/plans/${publicName}`;
+      coach.sportPlanPublished = String(req.body?.sportPublish || '') === '1';
+      if (!coach.sportPlanName) coach.sportPlanName = `برنامه ورزشی ${coach.name}`;
+    }
     store.save(ctx.data);
     res.json({ coach: ownerCoach(coach, ctx.data) });
   });
@@ -1044,6 +1278,27 @@ function mountPlatform(app) {
     const coach = ctx.coach;
     if (!coach.planFile) return res.status(400).json({ error: 'رژیمی برای فروش نیست' });
     coach.planPublished = false;
+    store.save(ctx.data);
+    res.json({ coach: ownerCoach(coach, ctx.data) });
+  });
+
+  app.post('/api/coaches/:id/self/sport-publish', (req, res) => {
+    const ctx = requireCoachOwner(req, res, req.params.id);
+    if (!ctx) return;
+    const coach = ctx.coach;
+    if (!coach.sportPlanFile) return res.status(400).json({ error: 'اول فایل برنامه ورزشی را ذخیره کن' });
+    coach.sportPlanPublished = true;
+    if (!coach.sportPlanName) coach.sportPlanName = `برنامه ورزشی ${coach.name}`;
+    store.save(ctx.data);
+    res.json({ coach: ownerCoach(coach, ctx.data) });
+  });
+
+  app.post('/api/coaches/:id/self/sport-unpublish', (req, res) => {
+    const ctx = requireCoachOwner(req, res, req.params.id);
+    if (!ctx) return;
+    const coach = ctx.coach;
+    if (!coach.sportPlanFile) return res.status(400).json({ error: 'برنامه ورزشی برای فروش نیست' });
+    coach.sportPlanPublished = false;
     store.save(ctx.data);
     res.json({ coach: ownerCoach(coach, ctx.data) });
   });

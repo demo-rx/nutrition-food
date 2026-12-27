@@ -372,6 +372,11 @@ function athletePlanOf(user, coachId) {
   return plan && typeof plan === 'object' ? plan : null;
 }
 
+function tookSpecializedDiet(user, coachId) {
+  const plan = athletePlanOf(user, coachId) || {};
+  return Boolean(plan.dietBought) || plan.dietStatus === 'accepted';
+}
+
 function choiceList(raw) {
   const source = Array.isArray(raw)
     ? raw
@@ -839,6 +844,9 @@ function mountPlatform(app) {
     if (email && String(coach.accountEmail || '').trim().toLowerCase() === email) {
       return res.status(403).json({ error: 'رژیم صفحهٔ خودت را نمی‌خری' });
     }
+    if (tookSpecializedDiet(ctx.user, coachId)) {
+      return res.status(409).json({ error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' });
+    }
     const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
     if (ownedDiet[coachId] || (ctx.user.coachId === coachId && ctx.user.planTaken)) {
       return res.json({
@@ -1132,9 +1140,7 @@ function mountPlatform(app) {
       return res.status(404).json({ error: 'مربی هنوز برنامه غذایی برایت ننوشته' });
     }
     plan.dietBought = true;
-    const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
     ctx.user.planTaken = true;
-    ctx.user.ownedDiet = { ...ownedDiet, [coachId]: true };
     if (!ctx.user.athletePlans || typeof ctx.user.athletePlans !== 'object') ctx.user.athletePlans = {};
     ctx.user.athletePlans[coachId] = plan;
     store.save(ctx.data);

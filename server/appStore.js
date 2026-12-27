@@ -111,6 +111,16 @@ function coachDeskId(user) {
   return match?.id || null;
 }
 
+function specializedDietOf(user) {
+  const plans = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {};
+  const out = {};
+  Object.keys(plans).forEach((coachId) => {
+    const plan = plans[coachId] && typeof plans[coachId] === 'object' ? plans[coachId] : {};
+    if (plan.dietBought || plan.dietStatus === 'accepted') out[coachId] = true;
+  });
+  return out;
+}
+
 function publicUser(user) {
   if (!user) return null;
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
@@ -127,6 +137,7 @@ function publicUser(user) {
     planTaken: Boolean(user.planTaken),
     ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
     ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
+    specializedDiet: specializedDietOf(user),
     subscriptionUntil: user.subscriptionUntil || null,
     subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()),
     profile,

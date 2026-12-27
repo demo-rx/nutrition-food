@@ -110,9 +110,34 @@ const HNP = (() => {
       planTaken: Boolean(session.planTaken || user.planTaken),
       ownedDiet: session.ownedDiet || user.ownedDiet || {},
       ownedSport: session.ownedSport || user.ownedSport || {},
+      specializedDiet: session.specializedDiet || user.specializedDiet || {},
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
       profile: session.profile || user.profile || {},
     };
+  }
+
+  function specializedDietMap(user = currentUser()) {
+    return user?.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : {};
+  }
+
+  function tookSpecializedDiet(coachId, user = currentUser()) {
+    const id = String(coachId || '').trim();
+    return Boolean(id && specializedDietMap(user)[id]);
+  }
+
+  function markSpecializedDiet(coachId) {
+    const session = getSession();
+    const id = String(coachId || '').trim();
+    if (!session?.email || !id) return currentUser();
+    const specializedDiet = { ...specializedDietMap({ specializedDiet: session.specializedDiet }), [id]: true };
+    writeJson(SESSION_KEY, { ...session, specializedDiet, planTaken: true });
+    const users = getUsers();
+    const key = normalizeEmail(session.email);
+    if (users[key]) {
+      users[key] = { ...users[key], specializedDiet: { ...(users[key].specializedDiet || {}), [id]: true }, planTaken: true };
+      writeJson(USERS_KEY, users);
+    }
+    return currentUser();
   }
 
   function setMyCoach(coachId) {
@@ -170,6 +195,7 @@ const HNP = (() => {
       planTaken: Boolean(user.planTaken),
       ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
+      specializedDiet: user.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : {},
       coachDeskId: user.coachDeskId || null,
       subscriptionUntil: user.subscriptionUntil,
       premium: user.subscribed,
@@ -1379,6 +1405,8 @@ const HNP = (() => {
     currentUser,
     applyServerUser,
     setMyCoach,
+    tookSpecializedDiet,
+    markSpecializedDiet,
     displayName,
     getProfile,
     saveProfile,

@@ -166,6 +166,9 @@
   }
 
   async function claimCoach(id, token) {
+    if (window.HNP && typeof HNP.tookSpecializedDiet === 'function' && HNP.tookSpecializedDiet(id)) {
+      return { ok: false, error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' };
+    }
     if (isStaticHost() || !token) return { ok: true, static: true };
     try {
       const response = await fetch(`${apiBase()}/api/me/coach`, {

@@ -157,7 +157,16 @@
     }
     if (coachId && thread.length) writeThread(coachId, thread);
     else if (coachId) thread = readThread(coachId);
+    if (coachId && (athletePlan?.dietBought || athletePlan?.dietStatus === 'accepted') && typeof HNP.markSpecializedDiet === 'function') {
+      HNP.markSpecializedDiet(coachId);
+    }
     return { user, coach, note, coachId, thread, athletePlan, dietRequest };
+  }
+
+  function specializedTaken(state) {
+    const coachId = state?.coachId || '';
+    if (state?.athletePlan?.dietBought || state?.athletePlan?.dietStatus === 'accepted') return true;
+    return Boolean(window.HNP && HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(coachId));
   }
 
   function todayDietLines(dateKey) {
@@ -215,7 +224,7 @@
     const ownedDiet = ownedFor(state.coachId, 'diet');
     const ownedSport = ownedFor(state.coachId, 'sport');
     const sportFile = ownedSport?.file || state.coach?.sportPlanFile || '';
-    const dietFile = ownedDiet?.file || state.coach?.planFile || '';
+    const dietFile = specializedTaken(state) ? '' : (ownedDiet?.file || state.coach?.planFile || '');
     let sport = '';
     if (sportFile && (ownedSport || state.user?.ownedSport?.[state.coachId] || state.coachId)) {
       sport = todaySportBlock(await fetchText(sportFile), date);
@@ -364,12 +373,14 @@
     return HNP.ownedPlans().filter((item) => item && item.file && (item.kind || 'diet') === kind);
   }
 
-  function ownedFilesHtml(kind) {
+  function ownedFilesHtml(kind, hidePublicDiet) {
     const diet = kind === 'diet';
-    const plans = ownedFiles(kind);
+    const plans = hidePublicDiet && diet ? [] : ownedFiles(kind);
     const title = diet ? 'فایل‌های رژیم من' : 'فایل‌های ورزشی من';
     const empty = diet
-      ? 'هنوز فایل رژیمی نداری. از صفحه مربی رژیم را بگیر.'
+      ? (hidePublicDiet
+        ? 'رژیم تخصصی را گرفتی. فایل رژیم عمومی دیگر لازم نیست.'
+        : 'هنوز فایل رژیمی نداری. از صفحه مربی رژیم را بگیر.')
       : 'هنوز فایل ورزشی نداری. از صفحه مربی برنامه ورزشی را بگیر.';
     if (!plans.length) {
       return `<section class="athlete-desk-card">
@@ -916,6 +927,7 @@
         return;
       }
       if (data?.user) HNP.applyServerUser({ user: data.user, token: user.token });
+      if (typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(viewer()?.coachId);
       showDeskErr('');
       await paintAthleteDesk();
     } catch {
@@ -1019,6 +1031,7 @@
       bindUserCards('', null);
       return;
     }
+    const hidePublicDiet = specializedTaken(state);
     const bits = await todayBits(state);
     const photo = publicAsset(state.coach?.photo || '');
     const dietHtml = bits.diet.length
@@ -1054,7 +1067,7 @@
         ${bits.sportFile ? '<button type="button" class="btn btn-primary" id="btn-add-sport">اضافه کن به پلنر ورزشی</button>' : ''}
       </section>
       ${userCardsHtml(state.coachId, state.athletePlan, state.coach, state.dietRequest)}
-      ${ownedFilesHtml('diet')}
+      ${ownedFilesHtml('diet', hidePublicDiet)}
       ${ownedFilesHtml('sport')}
       <section class="athlete-desk-card">
         ${noteHtml(state.note, 'مربی هنوز یادداشتی برای تو ننوشته.')}

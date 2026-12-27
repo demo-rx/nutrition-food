@@ -139,9 +139,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=coach-pick1"></script>
+  <script src="js/account.js?v=special-public1"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=coach-sport1"></script>
+  <script src="js/coaches-api.js?v=special-public1"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -498,11 +498,12 @@
         : (c.planName || 'فایل رژیم این مربی');
       const viewerNow = HNP.currentUser() || {};
       const ownsThisCoach = HNP.isLoggedIn() && String(viewerNow.coachId || '') === String(c.id);
-      const dietOwnedFlag = Boolean(
+      const specializedDiet = Boolean(HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(c.id, viewerNow));
+      const dietOwnedFlag = !specializedDiet && Boolean(
         (viewerNow.ownedDiet && viewerNow.ownedDiet[c.id])
         || (ownsThisCoach && viewerNow.planTaken)
       );
-      if (HNP.isLoggedIn() && (dietOwnedFlag || ownsThisCoach) && c.planFile) {
+      if (HNP.isLoggedIn() && !specializedDiet && (dietOwnedFlag || ownsThisCoach) && c.planFile) {
         HNP.addOwnedPlan({
           coachId: c.id,
           kind: 'diet',
@@ -520,7 +521,7 @@
           file: c.sportPlanFile,
         });
       }
-      const ownedDiet = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && (item.kind || 'diet') === 'diet');
+      const ownedDiet = !specializedDiet && HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && (item.kind || 'diet') === 'diet');
       const ownedSport = HNP.isLoggedIn() && HNP.ownedPlans().some((item) => item.coachId === c.id && item.kind === 'sport');
       const take = document.getElementById('take');
       const wait = document.getElementById('diet-wait');
@@ -561,7 +562,9 @@
         const confirmBox = document.getElementById('clear-confirm');
         if (confirmBox && !selectedHere) confirmBox.hidden = true;
         if (selectedHere) {
-          pickLead.textContent = 'این مربی انتخاب شده. پکیج رژیم و برنامه ورزشی مال توست و فیلم‌ها باز است.';
+          pickLead.textContent = specializedDiet
+            ? 'این مربی انتخاب شده. رژیم تخصصی را گرفتی و رژیم عمومی دیگر داده نمی‌شود. فیلم‌ها باز است.'
+            : 'این مربی انتخاب شده. پکیج رژیم و برنامه ورزشی مال توست و فیلم‌ها باز است.';
         } else if (otherCoach) {
           pickLead.textContent = 'اول از مربی فعلی انصراف بده تا بتوانی این مربی را انتخاب کنی. تا آن موقع می‌توانی رژیم یا برنامه ورزشی را جدا بخری.';
         } else {
@@ -579,18 +582,26 @@
       const dietHead = document.getElementById('diet-head');
       dietHead.hidden = isMine;
       dietHead.textContent = isMine ? '' : 'خرید برنامه رژیم';
-      take.hidden = !showBuy || ownedDiet || !livePlan;
+      take.hidden = !showBuy || ownedDiet || specializedDiet || !livePlan;
       const priceLabel = formatPlanPrice(c.planPrice ?? 99000);
-      document.getElementById('diet-price').hidden = !showBuy || ownedDiet || !livePlan;
+      document.getElementById('diet-price').hidden = !showBuy || ownedDiet || specializedDiet || !livePlan;
       document.getElementById('diet-price').textContent = priceLabel;
+      const buyNote = document.getElementById('diet-buy-note');
+      if (buyNote) {
+        buyNote.textContent = specializedDiet
+          ? 'رژیم تخصصی این مربی را گرفتی. رژیم عمومی دیگر داده نمی‌شود.'
+          : 'بعد از خرید فایل رژیم مال تو می‌شود. محتوای رژیم اینجا نشان داده نمی‌شود و برنامهٔ غذایی خودبه‌خود عوض نمی‌شود.';
+      }
+      document.getElementById('diet-buy').hidden = !showBuy || specializedDiet;
       paintOwnPlanTools(c);
       if (!livePlan) {
         wait.hidden = isMine;
         wait.textContent = 'رژیم این مربی هنوز منتشر نشده.';
         if (!isMine) document.getElementById('diet-name').textContent = 'رژیم این مربی هنوز منتشر نشده';
       } else {
-        wait.hidden = true;
-        if (showBuy && !ownedDiet) {
+        wait.hidden = !specializedDiet;
+        if (specializedDiet && !isMine) wait.textContent = 'رژیم تخصصی این مربی را گرفتی. رژیم عمومی دیگر داده نمی‌شود.';
+        if (showBuy && !ownedDiet && !specializedDiet) {
           take.textContent = HNP.isPremium() ? 'دریافت فایل رژیم' : `خرید و دریافت رژیم — ${priceLabel}`;
         }
       }
@@ -954,6 +965,14 @@
     });
     document.getElementById('take').addEventListener('click', async () => {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(id)) {
+        const msg = document.getElementById('msg');
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری';
+        }
+        return;
+      }
       if (HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) return;
       if (!HNP.isLoggedIn()) {
         location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
@@ -1091,7 +1110,7 @@
         if (!HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) claimSport();
         return;
       }
-      if (!HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) claimDiet();
+      if (!(HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(id)) && !HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) claimDiet();
     });
   </script>
   <script src="js/feedback.js?v=96"></script>

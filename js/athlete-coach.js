@@ -147,6 +147,7 @@
       }
     }
     if (coachId && typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
+    if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
     if (!athletePlan && coachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(coachId);
     if (athletePlan) {
       const days = athletePlan.days && typeof athletePlan.days === 'object' ? athletePlan.days : {};
@@ -935,6 +936,7 @@
         if (name) HNP.setCoachSlot(key, slot, { name, alts: slots[slot].alts || [] });
       });
     });
+    if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
     return true;
   }
 
@@ -954,6 +956,7 @@
         HNP.setCoachSlot(key, slot, { name, alts: slots[slot]?.alts || nextChoices.slice(1) });
       });
     });
+    if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
     return true;
   }
 

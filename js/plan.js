@@ -213,6 +213,7 @@ function route() {
   consumePendingScan();
   renderPlanner();
   renderFacts();
+  hydrateAssignedPlan();
   if (focusSlot) {
     document.querySelector(`[data-slot-block="${focusSlot}"]`)?.scrollIntoView({ block: 'center' });
   }
@@ -251,6 +252,7 @@ function dayMark(key) {
 }
 
 function renderPlanner() {
+  if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
   const key = HNP.dateKey(selectedDate);
   document.getElementById('day-label').textContent = monthTitle(selectedDate);
   const totals = HNP.dayTotals(key);
@@ -894,5 +896,25 @@ document.addEventListener('i18n:change', () => {
   renderPlanner();
   renderFacts();
 });
+
+async function hydrateAssignedPlan() {
+  const user = HNP.currentUser();
+  const host = String(location.hostname || '');
+  const staticHost = host.endsWith('github.io') || host.endsWith('workers.dev');
+  if (!user?.token || staticHost || !user.coachId) return;
+  try {
+    const res = await fetch('/api/me/followup', { headers: { Authorization: 'Bearer ' + user.token } });
+    const data = await res.json().catch(() => null);
+    if (data?.athletePlan && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(user.coachId, data.athletePlan);
+    if ((data?.athletePlan?.dietBought || data?.athletePlan?.dietStatus === 'accepted') && typeof HNP.markSpecializedDiet === 'function') {
+      HNP.markSpecializedDiet(user.coachId);
+    }
+  } catch {
+    /* local planner trim still runs from saved session */
+  }
+  if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
+  renderPlanner();
+  renderFacts();
+}
 
 route();

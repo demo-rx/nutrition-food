@@ -1428,7 +1428,48 @@ const HNP = (() => {
     return template;
   }
 
+  function specializedPlannerActive(user = currentUser()) {
+    if (!user) return false;
+    const coachId = String(user.coachId || '');
+    if (coachId && tookSpecializedDiet(coachId, user)) return true;
+    const plans = user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {};
+    return Object.values(plans).some((plan) => plan && (plan.dietBought || plan.dietStatus === 'accepted' || plan.dietStatus === 'pending'));
+  }
+
+  function trimSpecializedPlanner() {
+    const user = currentUser();
+    if (!specializedPlannerActive(user)) return 0;
+    const coachId = String(user.coachId || '');
+    const assigned = athletePlanOf(coachId, user);
+    const today = dateKey(new Date());
+    const assignedDays = assigned?.days && typeof assigned.days === 'object' ? assigned.days : {};
+    const keys = Object.keys(assignedDays).sort();
+    const first = keys[0] || '';
+    const last = keys[keys.length - 1] || '';
+    const accepted = String(assigned?.dietStatus || '') === 'accepted';
+    const pendingBought = Boolean(assigned?.dietBought) && String(assigned?.dietStatus || '') === 'pending';
+    const expired = Boolean(accepted && last && last < today);
+    const plan = getCoachPlan();
+    let changed = 0;
+    Object.keys(plan).forEach((key) => {
+      let drop = false;
+      if (!keys.length || expired) drop = key >= today;
+      else if (accepted) drop = !assignedDays[key];
+      else if (pendingBought) drop = Boolean(last && key > last) || Boolean(first && key >= today && key < first);
+      else drop = key >= today;
+      if (!drop) return;
+      delete plan[key];
+      changed += 1;
+    });
+    if (!changed) return 0;
+    writeJson(sk(PLAN_KEY), plan);
+    scheduleSync();
+    return changed;
+  }
+
   function ensureMonthPlan(date) {
+    trimSpecializedPlanner();
+    if (specializedPlannerActive()) return 0;
     const template = getWeekTemplate();
     if (template.every((day) => !day || !Object.keys(day).length)) return 0;
     const plan = getCoachPlan();
@@ -1675,6 +1716,7 @@ const HNP = (() => {
     ownedPlans,
     addOwnedPlan,
     ensureMonthPlan,
+    trimSpecializedPlanner,
     planOptions,
     confirmSlotFollowed,
     slotStatus,

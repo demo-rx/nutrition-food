@@ -146,6 +146,17 @@
         /* local fallback */
       }
     }
+    if (!athletePlan && coachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(coachId);
+    if (athletePlan) {
+      const days = athletePlan.days && typeof athletePlan.days === 'object' ? athletePlan.days : {};
+      athletePlan = {
+        ...athletePlan,
+        days,
+        dietStatus: athletePlan.dietStatus || (Object.keys(days).length ? 'pending' : ''),
+        dietBought: Boolean(athletePlan.dietBought) || athletePlan.dietStatus === 'accepted',
+      };
+    }
+    if (!dietRequest && coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId);
     if (!coach && coachId) coach = await loadCoach(coachId);
     if (!note && coachId) note = localNote(coachId, athleteIdOf(user));
     if (note && coachId) {
@@ -885,6 +896,17 @@
         showDeskErr('تأیید ثبت نشد');
         return;
       }
+    } else if (isStaticHost() && plan && typeof HNP.saveAthletePlan === 'function') {
+      const coachId = String(user?.coachId || '');
+      const next = { ...plan };
+      if (kind === 'sport') next.sportStatus = accept ? 'accepted' : 'declined';
+      else {
+        next.dietStatus = accept ? 'accepted' : 'declined';
+        next.dietBought = Boolean(next.dietBought) || accept;
+        if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, accept ? 'accepted' : 'declined');
+        if (accept && typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
+      }
+      HNP.saveAthletePlan(coachId, next);
     }
     if (accept) {
       if (kind === 'sport') applySportPlan(plan);
@@ -902,12 +924,22 @@
   async function buyAssignedDiet() {
     const status = document.getElementById('athlete-plan-status');
     const user = viewer();
-    if (!user?.token || isStaticHost()) {
-      showDeskErr('خرید برنامه روی سرور محلی انجام می‌شود');
-      return;
-    }
     if (!HNP.isPremium()) {
       location.href = 'subscribe.html?next=' + encodeURIComponent('athlete-desk.html?buy=diet');
+      return;
+    }
+    if (isStaticHost() || !user?.token) {
+      const coachId = String(user?.coachId || '');
+      const plan = typeof HNP.athletePlanOf === 'function' ? HNP.athletePlanOf(coachId) : null;
+      if (!plan || !plan.days || !Object.keys(plan.days).length) {
+        showDeskErr('مربی هنوز برنامه غذایی برایت ننوشته');
+        return;
+      }
+      const next = { ...plan, dietBought: true };
+      if (typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, next);
+      if (typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
+      showDeskErr('');
+      await paintAthleteDesk();
       return;
     }
     if (status) {
@@ -939,8 +971,15 @@
   async function sendDietRequest() {
     const status = document.getElementById('diet-request-status');
     const user = viewer();
-    if (!user?.token || isStaticHost()) {
-      showDeskErr('درخواست رژیم روی سرور محلی انجام می‌شود');
+    if (isStaticHost() || !user?.token) {
+      const coachId = String(user?.coachId || '');
+      if (!coachId) {
+        showDeskErr('اول مربی را انتخاب کن');
+        return;
+      }
+      if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'requested');
+      showDeskErr('');
+      await paintAthleteDesk();
       return;
     }
     if (status) {

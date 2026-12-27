@@ -50,8 +50,8 @@
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js"></script>
-  <script src="js/athlete-coach.js?v=athlete-desk1"></script>
+  <script src="js/account.js?v=special-public2"></script>
+  <script src="js/athlete-coach.js?v=special-public2"></script>
   <script>
     const STATUS = {
       followed: 'مطابق برنامه',
@@ -555,6 +555,29 @@
       athlete.thread = data.thread || athlete.thread;
       paintAthletes();
     }
+    function monthDatesFrom(startKey) {
+      const start = new Date(`${startKey}T12:00:00`);
+      const dates = [];
+      for (let i = 0; i < 30; i += 1) {
+        const next = new Date(start);
+        next.setDate(start.getDate() + i);
+        dates.push(HNP.dateKey(next));
+      }
+      return dates;
+    }
+    function assignedPlanView(plan) {
+      if (!plan || typeof plan !== 'object') return null;
+      const days = plan.days && typeof plan.days === 'object' ? plan.days : {};
+      const sportDays = plan.sportDays && typeof plan.sportDays === 'object' ? plan.sportDays : {};
+      return {
+        ...plan,
+        days,
+        sportDays,
+        dietStatus: plan.dietStatus || (Object.keys(days).length ? 'pending' : ''),
+        sportStatus: plan.sportStatus || (Object.keys(sportDays).length ? 'pending' : ''),
+        dietBought: Boolean(plan.dietBought) || plan.dietStatus === 'accepted',
+      };
+    }
     function choiceList(raw) {
       const source = Array.isArray(raw) ? raw : [raw];
       const seen = new Set();
@@ -645,10 +668,53 @@
         return;
       }
       if (isStaticHost() || !token()) {
+        const request = athlete.dietRequest || {};
+        if (!request.status || request.status === 'declined') {
+          if (status) {
+            status.hidden = false;
+            status.textContent = 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده';
+          }
+          return;
+        }
+        const dietMenu = {};
+        const daySlots = {};
+        DIET_SLOTS.forEach((slot) => {
+          const choices = choiceList(slots[slot]);
+          if (!choices.length) return;
+          dietMenu[slot] = choices;
+          daySlots[slot] = { name: choices[0], alts: choices.slice(1) };
+        });
+        const prev = athlete.athletePlan && typeof athlete.athletePlan === 'object' ? athlete.athletePlan : {};
+        const plan = {
+          days: {},
+          sportDays: prev.sportDays && typeof prev.sportDays === 'object' ? prev.sportDays : {},
+          dietMenu,
+          dietNotes: String(document.getElementById('athlete-diet-notes')?.value || '').trim(),
+          coachName: review?.coach?.name || '',
+          at: Date.now(),
+          dietAt: Date.now(),
+          dietStatus: 'pending',
+          sportStatus: prev.sportStatus || '',
+          dietBought: Boolean(prev.dietBought) || prev.dietStatus === 'accepted',
+          sportAt: prev.sportAt || null,
+        };
+        monthDatesFrom(HNP.dateKey(new Date())).forEach((dayKey) => { plan.days[dayKey] = daySlots; });
+        const coachKey = athlete.coachId || coachId;
+        if (typeof HNP.saveAthletePlanFor === 'function') {
+          HNP.saveAthletePlanFor(athlete.id, coachKey, plan, { status: 'sent', at: Date.now() });
+        }
+        showErr('');
+        athlete.athletePlan = assignedPlanView(plan);
+        athlete.dietRequest = { status: 'sent', at: Date.now() };
+        athlete.flags = { ...(athlete.flags || {}), dietRequested: false };
         if (status) {
           status.hidden = false;
-          status.textContent = 'اصلاح برنامه روی سرور محلی ذخیره می‌شود';
+          status.textContent = athlete.athletePlan?.dietBought
+            ? 'برنامه غذایی این ماه برای ورزشکار فرستاده شد. منتظر تأیید اوست.'
+            : 'برنامه غذایی این ماه برای ورزشکار فرستاده شد. منتظر خرید و تأیید اوست.';
         }
+        const summary = document.querySelector('.desk-plan-card summary span');
+        if (summary) summary.textContent = 'پر';
         return;
       }
       const res = await fetch('/api/coach/athlete-plan', {
@@ -703,9 +769,30 @@
         return;
       }
       if (isStaticHost() || !token()) {
+        const prev = athlete.athletePlan && typeof athlete.athletePlan === 'object' ? athlete.athletePlan : {};
+        const dates = [HNP.dateKey(focus), ...(alsoWeek ? weekDatesFromFocus() : [])];
+        const sportDays = { ...(prev.sportDays || {}) };
+        dates.forEach((dayKey) => {
+          sportDays[dayKey] = {
+            title: title || 'تمرین مربی',
+            exercises: exercises.map((name) => ({ name, done: false })),
+          };
+        });
+        const plan = {
+          ...prev,
+          days: prev.days && typeof prev.days === 'object' ? prev.days : {},
+          sportDays,
+          sportStatus: 'pending',
+          sportAt: Date.now(),
+          coachName: review?.coach?.name || prev.coachName || '',
+        };
+        const coachKey = athlete.coachId || coachId;
+        if (typeof HNP.saveAthletePlanFor === 'function') HNP.saveAthletePlanFor(athlete.id, coachKey, plan);
+        showErr('');
+        athlete.athletePlan = assignedPlanView(plan);
         if (status) {
           status.hidden = false;
-          status.textContent = 'برنامه ورزشی روی سرور محلی فرستاده می‌شود';
+          status.textContent = 'برنامه ورزشی برای ورزشکار فرستاده شد. منتظر تأیید اوست.';
         }
         return;
       }
@@ -803,6 +890,7 @@
       if (isStaticHost() || !token()) {
         let coachName = viewer.name || 'مربی';
         let deskId = viewer.coachDeskId || '';
+        const deskIds = [];
         if (window.HNP_SUPA && viewer.email) {
           try {
             const found = await HNP_SUPA.findCoach(viewer.email);
@@ -814,11 +902,30 @@
             /* keep session desk */
           }
         }
+        if (String(viewer.email || '').toLowerCase() === 'coach@test.com') {
+          deskId = 'coach-nima';
+          coachName = coachName === viewer.email ? 'نیما رضایی' : (coachName || 'نیما رضایی');
+        }
+        try {
+          const catalogRes = await fetch('data/coaches.json');
+          const catalog = await catalogRes.json();
+          const match = (catalog.coaches || []).find((item) => item.name === coachName || item.id === deskId);
+          if (match) {
+            deskIds.push(match.id);
+            coachName = match.name || coachName;
+            deskId = match.id;
+          }
+        } catch {
+          /* catalog optional */
+        }
+        if (deskId) deskIds.push(deskId);
+        if (viewer.coachDeskId) deskIds.push(viewer.coachDeskId);
         coachId = deskId || coachId;
+        const athletes = typeof HNP.coachAthletes === 'function' ? HNP.coachAthletes(deskIds) : [];
         review = {
           coach: { id: coachId, name: coachName },
           coaches: [],
-          athletes: [],
+          athletes: athletes.map((item) => ({ ...item, athletePlan: assignedPlanView(item.athletePlan) })),
           admin: false,
           staticHost: true,
         };

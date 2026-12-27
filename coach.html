@@ -139,9 +139,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=special-public1"></script>
+  <script src="js/account.js?v=special-public2"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=special-public1"></script>
+  <script src="js/coaches-api.js?v=special-public2"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -690,6 +690,14 @@
     }
     async function claimDiet() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(id)) {
+        const msg = document.getElementById('msg');
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری';
+        }
+        return;
+      }
       if (HNP.ownedPlans().some((item) => item.coachId === id && (item.kind || 'diet') === 'diet')) return;
       const msg = document.getElementById('msg');
       const coach = await HNP_COACHES.getCoach(id);
@@ -1006,7 +1014,7 @@
     }
     function grantPackageFiles(coach) {
       if (!coach) return;
-      if (coach.planFile) {
+      if (coach.planFile && !(HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(coach.id))) {
         HNP.addOwnedPlan({
           coachId: coach.id,
           kind: 'diet',

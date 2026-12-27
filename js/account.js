@@ -110,7 +110,9 @@ const HNP = (() => {
       planTaken: Boolean(session.planTaken || user.planTaken),
       ownedDiet: session.ownedDiet || user.ownedDiet || {},
       ownedSport: session.ownedSport || user.ownedSport || {},
-      specializedDiet: session.specializedDiet || user.specializedDiet || {},
+      specializedDiet: { ...(user.specializedDiet || {}), ...(session.specializedDiet || {}) },
+      dietRequests: { ...(user.dietRequests || {}), ...(session.dietRequests || {}) },
+      athletePlans: { ...(user.athletePlans || {}), ...(session.athletePlans || {}) },
       coachDeskId: session.coachDeskId || user.coachDeskId || null,
       profile: session.profile || user.profile || {},
     };
@@ -129,7 +131,7 @@ const HNP = (() => {
     const session = getSession();
     const id = String(coachId || '').trim();
     if (!session?.email || !id) return currentUser();
-    const specializedDiet = { ...specializedDietMap({ specializedDiet: session.specializedDiet }), [id]: true };
+    const specializedDiet = { ...specializedDietMap(), [id]: true };
     writeJson(SESSION_KEY, { ...session, specializedDiet, planTaken: true });
     const users = getUsers();
     const key = normalizeEmail(session.email);
@@ -138,6 +140,115 @@ const HNP = (() => {
       writeJson(USERS_KEY, users);
     }
     return currentUser();
+  }
+
+  function patchCurrentUser(patch) {
+    const session = getSession();
+    if (!session?.email) return currentUser();
+    writeJson(SESSION_KEY, { ...session, ...patch });
+    const users = getUsers();
+    const key = normalizeEmail(session.email);
+    if (users[key]) {
+      users[key] = { ...users[key], ...patch };
+      saveUsers(users);
+    }
+    return currentUser();
+  }
+
+  function dietRequestOf(coachId, user = currentUser()) {
+    const id = String(coachId || '').trim();
+    if (!id) return null;
+    const stored = user?.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests[id] : null;
+    if (stored && typeof stored === 'object' && stored.status) {
+      return { status: String(stored.status), at: stored.at || null };
+    }
+    const plan = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans[id] : null;
+    if (plan && ((plan.days && Object.keys(plan.days).length) || plan.dietStatus)) {
+      const status = plan.dietStatus === 'accepted' ? 'accepted' : (plan.dietStatus === 'declined' ? 'declined' : 'sent');
+      return { status, at: plan.dietAt || plan.at || null };
+    }
+    return null;
+  }
+
+  function setDietRequest(coachId, status) {
+    const id = String(coachId || '').trim();
+    if (!id) return null;
+    const user = currentUser() || {};
+    const dietRequests = { ...(user.dietRequests || {}), [id]: { status, at: Date.now() } };
+    patchCurrentUser({ dietRequests });
+    return dietRequests[id];
+  }
+
+  function athletePlanOf(coachId, user = currentUser()) {
+    const id = String(coachId || '').trim();
+    const plan = id && user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans[id] : null;
+    return plan && typeof plan === 'object' ? plan : null;
+  }
+
+  function saveAthletePlan(coachId, plan) {
+    const id = String(coachId || '').trim();
+    if (!id || !plan) return null;
+    const user = currentUser() || {};
+    const athletePlans = { ...(user.athletePlans || {}), [id]: plan };
+    patchCurrentUser({ athletePlans });
+    return plan;
+  }
+
+  function findUserEmailByAthleteId(athleteId) {
+    const needle = String(athleteId || '').trim();
+    if (!needle) return '';
+    const users = getUsers();
+    return Object.keys(users).find((email) => users[email]?.id === needle || email === needle) || '';
+  }
+
+  function saveAthletePlanFor(athleteId, coachId, plan, dietRequest) {
+    const email = findUserEmailByAthleteId(athleteId);
+    const id = String(coachId || '').trim();
+    if (!email || !id || !plan) return null;
+    const users = getUsers();
+    const prev = users[email] || {};
+    users[email] = {
+      ...prev,
+      athletePlans: { ...(prev.athletePlans || {}), [id]: plan },
+      dietRequests: dietRequest
+        ? { ...(prev.dietRequests || {}), [id]: dietRequest }
+        : (prev.dietRequests || {}),
+    };
+    saveUsers(users);
+    const session = getSession();
+    if (session?.email && normalizeEmail(session.email) === email) {
+      writeJson(SESSION_KEY, {
+        ...session,
+        athletePlans: users[email].athletePlans,
+        dietRequests: users[email].dietRequests,
+      });
+    }
+    return users[email];
+  }
+
+  function coachAthletes(coachId) {
+    const ids = (Array.isArray(coachId) ? coachId : [coachId]).map((item) => String(item || '').trim()).filter(Boolean);
+    if (!ids.length) return [];
+    const users = getUsers();
+    return Object.keys(users).map((email) => {
+      const user = users[email];
+      const id = String(user?.coachId || '');
+      if (!user || user.role === 'coach' || !ids.includes(id)) return null;
+      return {
+        id: user.id || email,
+        email,
+        name: user.name || email,
+        coachId: id,
+        planTaken: Boolean(user.planTaken),
+        subscribed: Boolean(user.premium || user.subscriptionUntil),
+        athletePlan: athletePlanOf(id, user),
+        dietRequest: dietRequestOf(id, user),
+        flags: { dietRequested: (dietRequestOf(id, user) || {}).status === 'requested' },
+        thread: [],
+        days: [],
+        weights: Array.isArray(user.weightLog) ? user.weightLog : [],
+      };
+    }).filter(Boolean);
   }
 
   function setMyCoach(coachId) {
@@ -149,7 +260,7 @@ const HNP = (() => {
     const ownedDiet = { ...(session.ownedDiet || {}) };
     if (id) {
       ownedSport[id] = true;
-      ownedDiet[id] = true;
+      if (!tookSpecializedDiet(id)) ownedDiet[id] = true;
     }
     const next = { ...session, coachId: id, ownedSport, ownedDiet };
     if (id) next.planTaken = true;
@@ -1407,6 +1518,12 @@ const HNP = (() => {
     setMyCoach,
     tookSpecializedDiet,
     markSpecializedDiet,
+    dietRequestOf,
+    setDietRequest,
+    athletePlanOf,
+    saveAthletePlan,
+    saveAthletePlanFor,
+    coachAthletes,
     displayName,
     getProfile,
     saveProfile,

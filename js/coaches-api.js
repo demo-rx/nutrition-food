@@ -204,6 +204,9 @@
     const coachId = String(id || '').trim();
     if (!coachId) return { ok: false, error: 'مربی مشخص نیست' };
     if (isStaticHost() || !token) {
+      if (window.HNP && typeof HNP.tookSpecializedDiet === 'function' && HNP.tookSpecializedDiet(coachId)) {
+        return { ok: false, error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' };
+      }
       if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
       return { ok: true, static: true };
     }

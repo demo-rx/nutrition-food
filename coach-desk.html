@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=diet-request1">
+  <link rel="stylesheet" href="css/platform.css?v=desk-biz1">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -18,7 +18,8 @@
       <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <main class="pad">
-      <p class="note" id="desk-hint">با اکانت خودت فقط ورزشکارهای خودت را می‌بینی. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.</p>
+      <p class="note" id="desk-hint">میز کار مدیریت شاگردها، درخواست رژیم و پیگیری روزانه است.</p>
+      <div id="desk-kpis" class="desk-kpis"></div>
       <label class="lookup" id="coach-field" hidden>مربی
         <input id="coach-lookup" type="search" placeholder="نام مربی را بنویس" autocomplete="off">
         <div id="coach-menu" class="lookup-menu" hidden></div>
@@ -27,31 +28,34 @@
         <input id="athlete-lookup" type="search" placeholder="نام ورزشکار را بنویس" autocomplete="off">
         <div id="athlete-menu" class="lookup-menu" hidden></div>
       </label>
-      <div class="range-switch">
-        <button type="button" class="tab" id="btn-day">روز</button>
-        <button type="button" class="tab active" id="btn-week">هفته</button>
-        <button type="button" class="tab" id="btn-month">ماه</button>
-      </div>
-      <div class="card">
-        <div class="day-nav">
-          <button type="button" id="prev" aria-label="قبل">‹</button>
-          <div class="day-label" id="day-label"></div>
-          <button type="button" id="next" aria-label="بعد">›</button>
-        </div>
-        <div id="week-strip" class="week-strip"></div>
-        <div id="month-wrap" hidden>
-          <div class="month-grid" id="month-grid"></div>
-        </div>
-      </div>
       <p id="err" class="error-message" hidden></p>
       <div id="list"></div>
+      <div id="desk-report" hidden>
+        <p class="note">گزارش همین شاگرد</p>
+        <div class="range-switch">
+          <button type="button" class="tab" id="btn-day">روز</button>
+          <button type="button" class="tab active" id="btn-week">هفته</button>
+          <button type="button" class="tab" id="btn-month">ماه</button>
+        </div>
+        <div class="card">
+          <div class="day-nav">
+            <button type="button" id="prev" aria-label="قبل">‹</button>
+            <div class="day-label" id="day-label"></div>
+            <button type="button" id="next" aria-label="بعد">›</button>
+          </div>
+          <div id="week-strip" class="week-strip"></div>
+          <div id="month-wrap" hidden>
+            <div class="month-grid" id="month-grid"></div>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=special-public2"></script>
-  <script src="js/athlete-coach.js?v=special-public2"></script>
+  <script src="js/account.js?v=desk-biz1"></script>
+  <script src="js/athlete-coach.js?v=diet-cycle2"></script>
   <script>
     const STATUS = {
       followed: 'مطابق برنامه',
@@ -84,6 +88,7 @@
     let coachId = new URLSearchParams(location.search).get('coach') || '';
     let athleteId = '';
     let review = null;
+    let rosterFilter = '';
 
     function toPersianDigits(num) {
       return String(num).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)]);
@@ -240,19 +245,71 @@
         if (document.activeElement !== coachInput && coach) coachInput.value = coach.name;
       } else {
         coachField.hidden = true;
-        if (data.staticHost) {
-          hint.textContent = athletes.length
-            ? `${athletes.length} ورزشکار داری. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.`
-            : 'میز کار مربی باز است. وضعیت وعده ورزشکارها روی گیت وقتی سرور دیتابیس وصل شود کامل می‌شود.';
-        } else {
-          hint.textContent = athletes.length
-            ? `${athletes.length} ورزشکار داری. از فهرست انتخاب کن و گزارش روز، هفته یا ماه را ببین.`
-            : 'هنوز ورزشکاری رژیم تو را نگرفته. وقتی بگیرند اینجا می‌آیند.';
-        }
+        hint.textContent = athletes.length
+          ? 'از کارت‌ها فیلتر کن، بعد شاگرد را برای نوشتن برنامه یا پیگیری باز کن.'
+          : 'هنوز شاگرد فعالی نداری. وقتی ورزشکار تو را انتخاب کند اینجا می‌آید.';
       }
       if (document.activeElement !== athleteInput) athleteInput.value = athlete ? athlete.name : '';
+      const report = document.getElementById('desk-report');
+      if (report) report.hidden = !athleteId;
+      paintKpis();
       paintCalendar();
       paintAthletes();
+    }
+    function athleteCycleKey(athlete) {
+      const flags = athlete?.flags || {};
+      if (flags.dietCycle) return flags.dietCycle;
+      return typeof HNP.dietCycle === 'function' ? HNP.dietCycle(athlete?.dietRequest, athlete?.athletePlan).key : '';
+    }
+    function athleteNeedsFollowup(athlete) {
+      const flags = athlete?.flags || {};
+      const cycle = athleteCycleKey(athlete);
+      return Boolean(
+        flags.unanswered
+        || flags.weightGap
+        || flags.loggedToday === false
+        || cycle === 'ready'
+        || cycle === 'paid'
+        || cycle === 'expired'
+      );
+    }
+    function deskCounts(athletes) {
+      return {
+        active: athletes.length,
+        fresh: athletes.filter((item) => athleteCycleKey(item) === 'requested').length,
+        delivery: athletes.filter((item) => ['seen', 'preparing'].includes(athleteCycleKey(item))).length,
+        follow: athletes.filter((item) => athleteNeedsFollowup(item)).length,
+      };
+    }
+    function paintKpis() {
+      const box = document.getElementById('desk-kpis');
+      if (!box) return;
+      const counts = deskCounts(review?.athletes || []);
+      const cards = [
+        { id: 'active', value: counts.active, label: 'شاگرد فعال' },
+        { id: 'new', value: counts.fresh, label: 'درخواست جدید' },
+        { id: 'delivery', value: counts.delivery, label: 'برنامه در انتظار تحویل' },
+        { id: 'follow', value: counts.follow, label: 'شاگرد نیازمند پیگیری' },
+      ];
+      box.innerHTML = cards.map((card) => `
+        <button type="button" class="desk-kpi${rosterFilter === card.id ? ' is-on' : ''}" data-kpi="${card.id}">
+          <strong>${toPersianDigits(card.value)}</strong>
+          <span>${card.label}</span>
+        </button>
+      `).join('');
+      box.querySelectorAll('[data-kpi]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          rosterFilter = rosterFilter === btn.dataset.kpi ? '' : btn.dataset.kpi;
+          athleteId = '';
+          paintDeskChrome(review || { athletes: [] });
+        });
+      });
+    }
+    function filteredAthletes(athletes) {
+      if (rosterFilter === 'new') return athletes.filter((item) => athleteCycleKey(item) === 'requested');
+      if (rosterFilter === 'delivery') return athletes.filter((item) => ['seen', 'preparing'].includes(athleteCycleKey(item)));
+      if (rosterFilter === 'follow') return athletes.filter((item) => athleteNeedsFollowup(item));
+      return athletes;
     }
     function esc(value) {
       return String(value || '').replace(/[&<>"']/g, (ch) => ({
@@ -344,25 +401,46 @@
       const dietBought = Boolean(athlete.athletePlan?.dietBought);
       const statusText = { pending: 'منتظر تأیید ورزشکار', accepted: 'ورزشکار قبول کرد', declined: 'ورزشکار رد کرد' };
       const requestStatus = athlete.dietRequest?.status || '';
-      const dietStatusLabel = !requestStatus || requestStatus === 'declined'
-        ? 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده'
-        : (requestStatus === 'requested'
-          ? 'منتظر برنامه تخصصی'
-          : (dietStatus === 'pending' && !dietBought ? 'منتظر خرید ورزشکار' : (statusText[dietStatus] || '')));
+      const cycle = typeof HNP.dietCycle === 'function' ? HNP.dietCycle(athlete.dietRequest, athlete.athletePlan) : { key: requestStatus, steps: [] };
+      const coachCycleLabel = {
+        none: 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده',
+        requested: 'درخواست ارسال شد. هنوز آن را ندیدی.',
+        seen: 'درخواست را دیدی.',
+        preparing: 'در حال آماده‌سازی رژیم هستی.',
+        ready: 'برنامه آماده شده. پرداخت هنوز انجام نشده.',
+        paid: 'پرداخت موفق بود. منتظر تأیید ورزشکار.',
+        accepted: 'ورزشکار برنامه را تأیید کرد.',
+        declined: cycle.declinedBy === 'coach' ? 'درخواست را رد کردی.' : 'ورزشکار برنامه را رد کرد.',
+        expired: 'درخواست یا برنامه منقضی شده.',
+      };
+      const dietStatusLabel = coachCycleLabel[cycle.key] || statusText[dietStatus] || '';
+      const canCoachAct = ['requested', 'seen', 'preparing'].includes(cycle.key);
+      const cycleSteps = (cycle.steps || []).map((step) => `<li class="diet-cycle-step is-${esc(step.state)}"><span>${esc(step.label)}</span></li>`).join('');
       const sportDay = athlete.athletePlan?.sportDays?.[key] || {};
       const sportMoves = (sportDay.exercises || []).map((item) => item.name || item).join('\n');
       const dietFilled = DIET_SLOTS.some((slot) => (dietMenu[slot] || []).some((item) => String(item || '').trim()));
       const sportFilled = Boolean(String(sportDay.title || '').trim() || String(sportMoves).trim());
+      const nextCoachBtn = (cycle.key === 'requested' || cycle.key === 'seen')
+        ? '<button type="button" class="btn btn-primary" id="btn-diet-prepare">شروع آماده‌سازی رژیم</button>'
+        : (cycle.key === 'preparing'
+          ? '<button type="button" class="btn btn-primary" id="btn-diet-open-plan">برنامه را بنویس و بفرست</button>'
+          : '');
       return `
-        <details class="price-card desk-note desk-plan-card"${dietFilled ? ' open' : ''}>
+        <section class="athlete-desk-card diet-cycle-card">
+          <h3>وضعیت رژیم تخصصی</h3>
+          ${dietStatusLabel ? `<p class="diet-cycle-now">${esc(dietStatusLabel)}</p>` : ''}
+          ${cycleSteps ? `<ol class="diet-cycle">${cycleSteps}</ol>` : ''}
+          ${nextCoachBtn}
+          ${canCoachAct ? '<button type="button" class="btn btn-secondary" id="btn-diet-decline">رد درخواست</button>' : ''}
+        </section>
+        <details class="price-card desk-note desk-plan-card" id="desk-diet-card"${dietFilled || cycle.key === 'preparing' ? ' open' : ''}>
           <summary>برنامه غذایی همین ورزشکار<span>${dietFilled ? 'پر' : 'خالی'}</span></summary>
           <p class="note">برای همین شاگرد دستی بنویس. هر وعده چند انتخاب دارد. بفرست تا ۳۰ روز برود. ورزشکار بخرد و تأیید کند، بعد وارد برنامه غذایی‌اش می‌شود. رژیم فروش عمومی عوض نمی‌شود.</p>
-          ${dietStatusLabel ? `<p class="note">${esc(dietStatusLabel)}</p>` : ''}
           ${planFields}
           <label class="desk-field">نکته‌ها، سالاد، جایگزینی
             <textarea id="athlete-diet-notes" maxlength="2000" placeholder="مثلاً قبل ناهار سالاد، ۳۰ گرم نان = ۱۰۰ گرم سیب‌زمینی">${esc(athlete.athletePlan?.dietNotes || '')}</textarea>
           </label>
-          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan"${requestStatus && requestStatus !== 'declined' ? '' : ' disabled'}>تأیید و بفرست برنامه غذایی این ماه</button>
+          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan"${['requested', 'seen', 'preparing', 'ready', 'paid', 'accepted'].includes(cycle.key) ? '' : ' disabled'}>تأیید و بفرست برنامه غذایی این ماه</button>
           <p class="note" id="athlete-plan-status" hidden></p>
         </details>
         <details class="price-card desk-note desk-plan-card"${sportFilled ? ' open' : ''}>
@@ -484,16 +562,31 @@
     }
     function paintAthletes() {
       const list = document.getElementById('list');
-      const athletes = review?.athletes || [];
+      const athletes = filteredAthletes(review?.athletes || []);
+      if (!(review?.athletes || []).length) {
+        list.innerHTML = '<p class="note">هنوز شاگرد فعالی نداری.</p>';
+        return;
+      }
       if (!athletes.length) {
-        list.innerHTML = '<p class="note">هنوز ورزشکاری این مربی را انتخاب نکرده.</p>';
+        list.innerHTML = '<p class="note">در این فیلتر شاگردی نیست.</p>';
         return;
       }
       const athlete = athletes.find((item) => item.id === athleteId);
       const roster = `<div class="desk-roster">${athletes.map((item) => {
         const flags = item.flags || {};
+        const cycleKey = flags.dietCycle || (typeof HNP.dietCycle === 'function' ? HNP.dietCycle(item.dietRequest, item.athletePlan).key : '');
+        const cycleBits = {
+          requested: 'درخواست ارسال شد',
+          seen: 'مربی دید',
+          preparing: 'در حال آماده‌سازی',
+          ready: 'برنامه آماده · پرداخت نشده',
+          paid: 'پرداخت موفق',
+          accepted: 'برنامه تأیید شد',
+          declined: 'درخواست رد شد',
+          expired: 'منقضی شده',
+        };
         const bits = [
-          flags.dietRequested ? 'درخواست رژیم تخصصی' : '',
+          cycleBits[cycleKey] || (flags.dietRequested ? 'درخواست رژیم تخصصی' : ''),
           flags.loggedToday ? 'امروز ثبت کرده' : 'امروز ثبت نکرده',
           flags.weightGap ? 'وزن با هدف فاصله دارد' : '',
           flags.unanswered ? 'پیام بی‌جواب' : '',
@@ -510,8 +603,20 @@
           const input = document.getElementById('athlete-lookup');
           if (input && picked) input.value = picked.name;
           paintCalendar();
-          paintAthletes();
+          markDietSeen(picked).finally(() => paintAthletes());
         });
+      });
+      const prepareBtn = document.getElementById('btn-diet-prepare');
+      if (prepareBtn) prepareBtn.addEventListener('click', () => updateDietRequest('preparing'));
+      const declineBtn = document.getElementById('btn-diet-decline');
+      if (declineBtn) declineBtn.addEventListener('click', () => updateDietRequest('declined'));
+      const openPlanBtn = document.getElementById('btn-diet-open-plan');
+      if (openPlanBtn) openPlanBtn.addEventListener('click', () => {
+        const card = document.getElementById('desk-diet-card');
+        if (card) {
+          card.open = true;
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
       const saveBtn = document.getElementById('btn-save-note');
       if (saveBtn) saveBtn.addEventListener('click', saveCoachNote);
@@ -655,6 +760,55 @@
         if (del) del.hidden = true;
       });
     }
+    async function markDietSeen(athlete) {
+      if (!athlete) return;
+      const cycle = typeof HNP.dietCycle === 'function' ? HNP.dietCycle(athlete.dietRequest, athlete.athletePlan) : { key: athlete.dietRequest?.status || '' };
+      if (cycle.key !== 'requested') return;
+      if (isStaticHost() || !token()) {
+        if (typeof HNP.patchAthleteDietRequest === 'function') {
+          athlete.dietRequest = HNP.patchAthleteDietRequest(athlete.id, athlete.coachId || coachId, 'seen');
+        }
+        return;
+      }
+      const res = await fetch('/api/coach/diet-request-seen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({ athleteId: athlete.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.dietRequest) athlete.dietRequest = data.dietRequest;
+    }
+    async function updateDietRequest(nextStatus) {
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      if (!athlete) return;
+      if (nextStatus === 'declined' && !window.confirm('این درخواست رژیم تخصصی رد شود؟')) return;
+      if (isStaticHost() || !token()) {
+        if (typeof HNP.patchAthleteDietRequest === 'function') {
+          athlete.dietRequest = HNP.patchAthleteDietRequest(
+            athlete.id,
+            athlete.coachId || coachId,
+            nextStatus,
+            nextStatus === 'declined' ? { declinedBy: 'coach' } : {}
+          );
+        }
+        paintAthletes();
+        return;
+      }
+      const path = nextStatus === 'declined' ? '/api/coach/diet-request-decline' : '/api/coach/diet-request-prepare';
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({ athleteId: athlete.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'وضعیت درخواست عوض نشد');
+        return;
+      }
+      showErr('');
+      athlete.dietRequest = data.dietRequest || athlete.dietRequest;
+      paintAthletes();
+    }
     async function saveAthletePlan() {
       const status = document.getElementById('athlete-plan-status');
       const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
@@ -668,8 +822,8 @@
         return;
       }
       if (isStaticHost() || !token()) {
-        const request = athlete.dietRequest || {};
-        if (!request.status || request.status === 'declined') {
+        const cycle = typeof HNP.dietCycle === 'function' ? HNP.dietCycle(athlete.dietRequest, athlete.athletePlan) : { key: athlete.dietRequest?.status || '' };
+        if (!['requested', 'seen', 'preparing', 'ready', 'paid', 'accepted'].includes(cycle.key)) {
           if (status) {
             status.hidden = false;
             status.textContent = 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده';
@@ -701,11 +855,11 @@
         monthDatesFrom(HNP.dateKey(new Date())).forEach((dayKey) => { plan.days[dayKey] = daySlots; });
         const coachKey = athlete.coachId || coachId;
         if (typeof HNP.saveAthletePlanFor === 'function') {
-          HNP.saveAthletePlanFor(athlete.id, coachKey, plan, { status: 'sent', at: Date.now() });
+          HNP.saveAthletePlanFor(athlete.id, coachKey, plan, { ...(athlete.dietRequest || {}), status: plan.dietBought ? 'paid' : 'sent', readyAt: Date.now(), at: (athlete.dietRequest && athlete.dietRequest.at) || Date.now() });
         }
         showErr('');
         athlete.athletePlan = assignedPlanView(plan);
-        athlete.dietRequest = { status: 'sent', at: Date.now() };
+        athlete.dietRequest = { ...(athlete.dietRequest || {}), status: plan.dietBought ? 'paid' : 'sent', readyAt: Date.now() };
         athlete.flags = { ...(athlete.flags || {}), dietRequested: false };
         if (status) {
           status.hidden = false;

@@ -155,28 +155,178 @@ const HNP = (() => {
     return currentUser();
   }
 
+  const DIET_CYCLE_MS = 7 * 24 * 60 * 60 * 1000;
+
+  function dietRequestRecord(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.status) return null;
+    return {
+      status: String(raw.status),
+      at: raw.at || null,
+      seenAt: raw.seenAt || null,
+      preparingAt: raw.preparingAt || null,
+      readyAt: raw.readyAt || null,
+      paidAt: raw.paidAt || null,
+      declinedAt: raw.declinedAt || null,
+      declinedBy: raw.declinedBy || '',
+      expiredAt: raw.expiredAt || null,
+    };
+  }
+
+  function lastPlanDay(plan) {
+    const keys = Object.keys(plan?.days && typeof plan.days === 'object' ? plan.days : {}).sort();
+    return keys[keys.length - 1] || '';
+  }
+
+  function dietCycle(request, plan, todayKey = dateKey(new Date()), now = Date.now()) {
+    const req = dietRequestRecord(request);
+    const planStatus = String(plan?.dietStatus || '');
+    const bought = Boolean(plan?.dietBought) || planStatus === 'accepted';
+    const status = String(req?.status || '');
+    let key = 'none';
+    if (status === 'expired') key = 'expired';
+    else if (status === 'declined' || planStatus === 'declined') key = 'declined';
+    else if (planStatus === 'accepted' || status === 'accepted') {
+      const last = lastPlanDay(plan);
+      key = last && todayKey && last < todayKey ? 'expired' : 'accepted';
+    } else if (bought && (planStatus === 'pending' || status === 'paid')) key = 'paid';
+    else if (planStatus === 'pending' || status === 'sent' || status === 'ready') key = 'ready';
+    else if (status === 'preparing') key = 'preparing';
+    else if (status === 'seen') key = 'seen';
+    else if (status === 'requested') key = 'requested';
+    const openedAt = Number(req?.at || 0);
+    const readyAt = Number(req?.readyAt || plan?.dietAt || plan?.at || 0);
+    const paidAt = Number(req?.paidAt || 0);
+    if (['requested', 'seen', 'preparing'].includes(key) && openedAt && now - openedAt > DIET_CYCLE_MS) key = 'expired';
+    if (key === 'ready' && readyAt && now - readyAt > DIET_CYCLE_MS) key = 'expired';
+    if (key === 'paid' && paidAt && now - paidAt > DIET_CYCLE_MS) key = 'expired';
+    const declinedBy = req?.declinedBy === 'coach' ? 'coach' : (key === 'declined' ? (req?.declinedBy || 'athlete') : '');
+    const labels = {
+      none: 'هنوز درخواست رژیم تخصصی ندادی.',
+      requested: 'درخواست ارسال شد. مربی هنوز آن را ندیده.',
+      seen: 'مربی درخواست را دید.',
+      preparing: 'مربی در حال آماده‌سازی رژیم است.',
+      ready: 'برنامه آماده شده. پرداخت هنوز انجام نشده.',
+      paid: 'پرداخت موفق بود. برنامه را تأیید کن تا وارد پلنر شود.',
+      accepted: 'برنامه تأیید شد و وارد برنامه غذایی‌ات شد.',
+      declined: declinedBy === 'coach' ? 'مربی درخواست را رد کرد.' : 'درخواست یا برنامه رد شده.',
+      expired: 'درخواست یا برنامه منقضی شده.',
+    };
+    const order = ['requested', 'seen', 'preparing', 'ready', 'paid', 'accepted'];
+    const currentIndex = order.indexOf(key);
+    const steps = [
+      { key: 'requested', label: 'درخواست ارسال شد' },
+      { key: 'seen', label: 'مربی درخواست را دید' },
+      { key: 'preparing', label: 'مربی در حال آماده‌سازی رژیم' },
+      { key: 'ready', label: 'برنامه آماده شده' },
+      { key: 'paid', label: (key === 'paid' || key === 'accepted') ? 'پرداخت موفق بود' : (key === 'ready' ? 'پرداخت هنوز انجام نشده' : 'پرداخت') },
+      { key: 'accepted', label: 'برنامه وارد پلنر شد' },
+    ].map((step, index) => ({
+      ...step,
+      state: key === 'declined' || key === 'expired'
+        ? (currentIndex >= 0 && index < currentIndex ? 'done' : 'idle')
+        : (currentIndex > index ? 'done' : (currentIndex === index ? 'now' : 'idle')),
+    }));
+    return {
+      key,
+      label: labels[key] || labels.none,
+      canRequest: key === 'none' || key === 'declined' || key === 'expired',
+      declinedBy,
+      steps,
+      request: req,
+    };
+  }
+
   function dietRequestOf(coachId, user = currentUser()) {
     const id = String(coachId || '').trim();
     if (!id) return null;
-    const stored = user?.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests[id] : null;
-    if (stored && typeof stored === 'object' && stored.status) {
-      return { status: String(stored.status), at: stored.at || null };
-    }
+    const stored = dietRequestRecord(user?.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests[id] : null);
+    if (stored) return stored;
     const plan = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans[id] : null;
     if (plan && ((plan.days && Object.keys(plan.days).length) || plan.dietStatus)) {
       const status = plan.dietStatus === 'accepted' ? 'accepted' : (plan.dietStatus === 'declined' ? 'declined' : 'sent');
-      return { status, at: plan.dietAt || plan.at || null };
+      return dietRequestRecord({ status, at: plan.dietAt || plan.at || null, readyAt: plan.dietAt || plan.at || null });
     }
     return null;
   }
 
-  function setDietRequest(coachId, status) {
+  function writeDietRequest(email, coachId, next) {
+    const users = getUsers();
+    const key = normalizeEmail(email);
+    if (!key || !users[key]) return next;
+    users[key] = {
+      ...users[key],
+      dietRequests: { ...(users[key].dietRequests || {}), [coachId]: next },
+    };
+    saveUsers(users);
+    const session = getSession();
+    if (session?.email && normalizeEmail(session.email) === key) {
+      writeJson(SESSION_KEY, { ...session, dietRequests: users[key].dietRequests });
+    }
+    return next;
+  }
+
+  function setDietRequest(coachId, status, extra) {
     const id = String(coachId || '').trim();
     if (!id) return null;
     const user = currentUser() || {};
-    const dietRequests = { ...(user.dietRequests || {}), [id]: { status, at: Date.now() } };
+    const prev = dietRequestOf(id, user) || {};
+    const nextStatus = String(status || '');
+    const next = nextStatus === 'requested'
+      ? { status: 'requested', at: Date.now() }
+      : {
+        ...prev,
+        ...(extra && typeof extra === 'object' ? extra : {}),
+        status: nextStatus,
+        at: prev.at || Date.now(),
+      };
+    if (nextStatus === 'seen' && !next.seenAt) next.seenAt = Date.now();
+    if (nextStatus === 'preparing' && !next.preparingAt) next.preparingAt = Date.now();
+    if ((nextStatus === 'sent' || nextStatus === 'ready') && !next.readyAt) next.readyAt = Date.now();
+    if (nextStatus === 'paid' && !next.paidAt) next.paidAt = Date.now();
+    if (nextStatus === 'declined' && !next.declinedAt) next.declinedAt = Date.now();
+    if (nextStatus === 'expired' && !next.expiredAt) next.expiredAt = Date.now();
+    const dietRequests = { ...(user.dietRequests || {}), [id]: next };
     patchCurrentUser({ dietRequests });
-    return dietRequests[id];
+    return next;
+  }
+
+  function expireDietRequest(coachId, user = currentUser()) {
+    const id = String(coachId || '').trim();
+    if (!id || !user) return dietCycle(null, null);
+    const request = dietRequestOf(id, user);
+    const plan = athletePlanOf(id, user);
+    const cycle = dietCycle(request, plan);
+    if (cycle.key === 'expired' && request && request.status !== 'expired') {
+      if (user.email && normalizeEmail(user.email) === normalizeEmail((currentUser() || {}).email || '')) {
+        setDietRequest(id, 'expired');
+      } else if (user.email) {
+        writeDietRequest(user.email, id, { ...(request || {}), status: 'expired', expiredAt: Date.now() });
+      }
+    }
+    return dietCycle(dietRequestOf(id, currentUser() || user), plan);
+  }
+
+  function patchAthleteDietRequest(athleteId, coachId, status, extra) {
+    const email = findUserEmailByAthleteId(athleteId);
+    const id = String(coachId || '').trim();
+    if (!email || !id) return null;
+    const users = getUsers();
+    const user = users[email] || {};
+    const prev = dietRequestOf(id, user) || {};
+    const nextStatus = String(status || prev.status || '');
+    const next = {
+      ...prev,
+      ...(extra && typeof extra === 'object' ? extra : {}),
+      status: nextStatus,
+      at: prev.at || Date.now(),
+    };
+    if (nextStatus === 'seen' && !next.seenAt) next.seenAt = Date.now();
+    if (nextStatus === 'preparing' && !next.preparingAt) next.preparingAt = Date.now();
+    if ((nextStatus === 'sent' || nextStatus === 'ready') && !next.readyAt) next.readyAt = Date.now();
+    if (nextStatus === 'declined' && !next.declinedAt) next.declinedAt = Date.now();
+    if (nextStatus === 'expired' && !next.expiredAt) next.expiredAt = Date.now();
+    writeDietRequest(email, id, next);
+    return next;
   }
 
   function athletePlanOf(coachId, user = currentUser()) {
@@ -234,6 +384,12 @@ const HNP = (() => {
       const user = users[email];
       const id = String(user?.coachId || '');
       if (!user || user.role === 'coach' || !ids.includes(id)) return null;
+      const plan = athletePlanOf(id, user);
+      let request = dietRequestOf(id, user);
+      const cycle = dietCycle(request, plan);
+      if (cycle.key === 'expired' && request && request.status !== 'expired') {
+        request = writeDietRequest(email, id, { ...request, status: 'expired', expiredAt: Date.now() });
+      }
       return {
         id: user.id || email,
         email,
@@ -241,9 +397,24 @@ const HNP = (() => {
         coachId: id,
         planTaken: Boolean(user.planTaken),
         subscribed: Boolean(user.premium || user.subscriptionUntil),
-        athletePlan: athletePlanOf(id, user),
-        dietRequest: dietRequestOf(id, user),
-        flags: { dietRequested: (dietRequestOf(id, user) || {}).status === 'requested' },
+        athletePlan: plan,
+        dietRequest: request,
+        flags: {
+          dietRequested: ['requested', 'seen', 'preparing'].includes(cycle.key),
+          dietCycle: cycle.key,
+          loggedToday: (() => {
+            const today = dateKey(new Date());
+            const todayLog = user.bundle?.log?.[today] || user.meals?.[today] || {};
+            return SLOT_ORDER.some((slot) => Array.isArray(todayLog[slot]) && todayLog[slot].length);
+          })(),
+          weightGap: (() => {
+            const weights = Array.isArray(user.weightLog) ? user.weightLog : [];
+            const latest = weights[0];
+            const target = Number(user.profile?.targetWeight);
+            return Boolean(latest && target > 0 && Math.abs(Number(latest.kg) - target) >= 1);
+          })(),
+          unanswered: false,
+        },
         thread: [],
         days: [],
         weights: Array.isArray(user.weightLog) ? user.weightLog : [],
@@ -1520,6 +1691,9 @@ const HNP = (() => {
     markSpecializedDiet,
     dietRequestOf,
     setDietRequest,
+    dietCycle,
+    expireDietRequest,
+    patchAthleteDietRequest,
     athletePlanOf,
     saveAthletePlan,
     saveAthletePlanFor,

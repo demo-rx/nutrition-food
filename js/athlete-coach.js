@@ -146,6 +146,7 @@
         /* local fallback */
       }
     }
+    if (coachId && typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
     if (!athletePlan && coachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(coachId);
     if (athletePlan) {
       const days = athletePlan.days && typeof athletePlan.days === 'object' ? athletePlan.days : {};
@@ -156,7 +157,7 @@
         dietBought: Boolean(athletePlan.dietBought) || athletePlan.dietStatus === 'accepted',
       };
     }
-    if (!dietRequest && coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId);
+    if (coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId) || dietRequest;
     if (!coach && coachId) coach = await loadCoach(coachId);
     if (!note && coachId) note = localNote(coachId, athleteIdOf(user));
     if (note && coachId) {
@@ -668,19 +669,12 @@
     if (!lines.length) return '';
     const notes = String(plan?.dietNotes || '').trim();
     const bought = Boolean(plan?.dietBought);
-    const buyLabel = window.HNP && HNP.isPremium()
-      ? 'خرید برنامه غذایی'
-      : `خرید برنامه غذایی — ${dietPriceLabel(coach)}`;
     return `<section class="athlete-desk-card">
       <h3>برنامه غذایی مربی</h3>
-      <p class="note">${bought ? 'خریدی. اگر تأیید کنی وارد برنامه غذایی‌ات می‌شود.' : 'اول بخر. بعد از خرید و تأیید، برنامه غذایی‌ات پر می‌شود.'}</p>
+      <p class="note">${bought ? 'پرداخت موفق بود. اگر تأیید کنی وارد برنامه غذایی‌ات می‌شود.' : 'برنامه آماده شده. پرداخت هنوز انجام نشده. بعد از خرید و تأیید، برنامه غذایی‌ات پر می‌شود.'}</p>
       <p class="note">این برنامه برای ${fa(dates.length)} روز است. هر وعده چند انتخاب دارد.</p>
       <ul>${lines.join('')}</ul>
       ${notes ? `<p class="note">${esc(notes).replace(/\n/g, '<br>')}</p>` : ''}
-      ${bought
-        ? '<button type="button" class="btn btn-primary" id="btn-accept-diet-plan">تأیید و بگذار در برنامه غذایی</button>'
-        : `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>`}
-      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>
       <p class="note" id="athlete-plan-status" hidden></p>
     </section>`;
   }
@@ -715,24 +709,40 @@
     </section>`;
   }
 
-  function dietRequestHtml(coachId, dietRequest, athletePlan) {
+  function dietCycleHtml(coachId, dietRequest, athletePlan) {
     if (!coachId) return '';
-    const planStatus = athletePlan?.dietStatus || '';
-    if (planStatus === 'pending' || planStatus === 'accepted') return '';
-    const status = dietRequest?.status || '';
-    if (status === 'requested' || status === 'sent') {
-      return `<section class="athlete-desk-card"><h3>رژیم تخصصی</h3><p class="note">درخواست رژیم تخصصی ثبت شد. این رژیم عمومی نیست. منتظر برنامه مربی باش.</p></section>`;
-    }
-    return `<section class="athlete-desk-card">
-      <h3>رژیم تخصصی</h3>
-      <p class="note">اگر رژیم مخصوص خودت را می‌خواهی، نه فایل عمومی مربی، درخواست بده. مربی در میز کارش می‌بیند و برایت برنامه می‌نویسد.</p>
-      <button type="button" class="btn btn-primary" id="btn-diet-request">درخواست رژیم تخصصی</button>
+    const cycle = typeof HNP.dietCycle === 'function'
+      ? HNP.dietCycle(dietRequest, athletePlan)
+      : { key: 'none', label: '', canRequest: true, steps: [] };
+    const steps = (cycle.steps || []).map((step) => (
+      `<li class="diet-cycle-step is-${esc(step.state)}"><span>${esc(step.label)}</span></li>`
+    )).join('');
+    const requestBtn = cycle.canRequest
+      ? `<p class="note">اگر رژیم مخصوص خودت را می‌خواهی، نه فایل عمومی مربی، درخواست بده. مربی در میز کارش می‌بیند و برایت برنامه می‌نویسد.</p>
+      <button type="button" class="btn btn-primary" id="btn-diet-request">درخواست رژیم تخصصی</button>`
+      : '';
+    const buyLabel = window.HNP && HNP.isPremium()
+      ? 'خرید برنامه غذایی'
+      : 'خرید برنامه غذایی';
+    const nextBtn = cycle.key === 'ready'
+      ? `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>
+      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
+      : (cycle.key === 'paid'
+        ? `<button type="button" class="btn btn-primary" id="btn-accept-diet-plan">تأیید و بگذار در برنامه غذایی</button>
+      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
+        : '');
+    return `<section class="athlete-desk-card diet-cycle-card">
+      <h3>وضعیت رژیم تخصصی</h3>
+      <p class="diet-cycle-now">${esc(cycle.label)}</p>
+      <ol class="diet-cycle">${steps}</ol>
+      ${requestBtn}
+      ${nextBtn}
       <p class="note" id="diet-request-status" hidden></p>
     </section>`;
   }
 
   function userCardsHtml(coachId, athletePlan, coach, dietRequest) {
-    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${dietRequestHtml(coachId, dietRequest, athletePlan)}${dietPlanHtml(athletePlan, coach)}${sportPlanHtml(athletePlan)}${messageHtml(coachId)}`;
+    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${dietPlanHtml(athletePlan, coach)}${sportPlanHtml(athletePlan)}${messageHtml(coachId)}`;
   }
 
   async function saveTodayWeight() {
@@ -903,7 +913,7 @@
       else {
         next.dietStatus = accept ? 'accepted' : 'declined';
         next.dietBought = Boolean(next.dietBought) || accept;
-        if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, accept ? 'accepted' : 'declined');
+        if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, accept ? 'accepted' : 'declined', accept ? {} : { declinedBy: 'athlete' });
         if (accept && typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
       }
       HNP.saveAthletePlan(coachId, next);
@@ -937,6 +947,7 @@
       }
       const next = { ...plan, dietBought: true };
       if (typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, next);
+      if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'paid');
       if (typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
       showDeskErr('');
       await paintAthleteDesk();
@@ -975,6 +986,14 @@
       const coachId = String(user?.coachId || '');
       if (!coachId) {
         showDeskErr('اول مربی را انتخاب کن');
+        return;
+      }
+      if (typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
+      const cycle = typeof HNP.dietCycle === 'function'
+        ? HNP.dietCycle(HNP.dietRequestOf(coachId), HNP.athletePlanOf(coachId))
+        : { canRequest: true };
+      if (!cycle.canRequest) {
+        await paintAthleteDesk();
         return;
       }
       if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'requested');
@@ -1094,6 +1113,7 @@
         </div>
         <p class="my-coach-progress">${esc(weekLine())}</p>
       </section>
+      ${dietCycleHtml(state.coachId, state.dietRequest, state.athletePlan)}
       <section class="athlete-desk-card">
         <h3>غذای امروز</h3>
         ${dietHtml}

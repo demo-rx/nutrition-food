@@ -297,6 +297,34 @@
   gap: 0.7rem;
 }
 .athlete-desk-card .btn { width: 100%; }
+.diet-cycle-now { font-weight: 700; color: var(--green-800, #166534); }
+.diet-cycle {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.diet-cycle-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+.diet-cycle-step::before {
+  content: '';
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 2px solid #d1d5db;
+  flex-shrink: 0;
+}
+.diet-cycle-step.is-done { color: var(--green-800, #166534); }
+.diet-cycle-step.is-done::before { background: var(--green-600, #16a34a); border-color: var(--green-600, #16a34a); }
+.diet-cycle-step.is-now { color: var(--green-900, #14532d); font-weight: 700; }
+.diet-cycle-step.is-now::before { border-color: var(--green-600, #16a34a); background: #fff; box-shadow: 0 0 0 3px #dcfce7; }
 #desk-plan-status { color: var(--green-700); font-weight: 700; }
 .desk-field {
   display: flex;
@@ -364,6 +392,35 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+}
+.desk-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+.desk-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-height: 88px;
+  border: 2px solid var(--green-100);
+  border-radius: 16px;
+  background: #fff;
+  padding: 0.75rem 0.85rem;
+  font-family: inherit;
+  text-align: right;
+  color: inherit;
+  cursor: pointer;
+}
+.desk-kpi strong {
+  font-size: 1.45rem;
+  color: var(--green-800, #166534);
+}
+.desk-kpi span { font-size: 0.82rem; color: #4b5563; }
+.desk-kpi.is-on {
+  border-color: var(--green-600);
+  background: #f0fdf4;
 }
 .desk-roster {
   display: flex;

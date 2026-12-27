@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=desk-diet-choices1">
+  <link rel="stylesheet" href="css/platform.css?v=diet-request1">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -343,7 +343,12 @@
       const sportStatus = athlete.athletePlan?.sportStatus || '';
       const dietBought = Boolean(athlete.athletePlan?.dietBought);
       const statusText = { pending: 'منتظر تأیید ورزشکار', accepted: 'ورزشکار قبول کرد', declined: 'ورزشکار رد کرد' };
-      const dietStatusLabel = dietStatus === 'pending' && !dietBought ? 'منتظر خرید ورزشکار' : (statusText[dietStatus] || '');
+      const requestStatus = athlete.dietRequest?.status || '';
+      const dietStatusLabel = !requestStatus || requestStatus === 'declined'
+        ? 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده'
+        : (requestStatus === 'requested'
+          ? 'منتظر برنامه تخصصی'
+          : (dietStatus === 'pending' && !dietBought ? 'منتظر خرید ورزشکار' : (statusText[dietStatus] || '')));
       const sportDay = athlete.athletePlan?.sportDays?.[key] || {};
       const sportMoves = (sportDay.exercises || []).map((item) => item.name || item).join('\n');
       const dietFilled = DIET_SLOTS.some((slot) => (dietMenu[slot] || []).some((item) => String(item || '').trim()));
@@ -357,7 +362,7 @@
           <label class="desk-field">نکته‌ها، سالاد، جایگزینی
             <textarea id="athlete-diet-notes" maxlength="2000" placeholder="مثلاً قبل ناهار سالاد، ۳۰ گرم نان = ۱۰۰ گرم سیب‌زمینی">${esc(athlete.athletePlan?.dietNotes || '')}</textarea>
           </label>
-          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan">تأیید و بفرست برنامه غذایی این ماه</button>
+          <button type="button" class="btn btn-primary" id="btn-save-athlete-plan"${requestStatus && requestStatus !== 'declined' ? '' : ' disabled'}>تأیید و بفرست برنامه غذایی این ماه</button>
           <p class="note" id="athlete-plan-status" hidden></p>
         </details>
         <details class="price-card desk-note desk-plan-card"${sportFilled ? ' open' : ''}>
@@ -488,6 +493,7 @@
       const roster = `<div class="desk-roster">${athletes.map((item) => {
         const flags = item.flags || {};
         const bits = [
+          flags.dietRequested ? 'درخواست رژیم تخصصی' : '',
           flags.loggedToday ? 'امروز ثبت کرده' : 'امروز ثبت نکرده',
           flags.weightGap ? 'وزن با هدف فاصله دارد' : '',
           flags.unanswered ? 'پیام بی‌جواب' : '',
@@ -663,6 +669,7 @@
       }
       showErr('');
       athlete.athletePlan = data.athletePlan;
+      if (data.dietRequest) athlete.dietRequest = data.dietRequest;
       if (status) {
         status.hidden = false;
         status.textContent = athlete.athletePlan?.dietBought

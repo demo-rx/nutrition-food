@@ -126,6 +126,7 @@
     let note = null;
     let thread = [];
     let athletePlan = null;
+    let dietRequest = null;
     const coachId = String(user.coachId || '');
     if (user.token && !isStaticHost()) {
       try {
@@ -138,6 +139,7 @@
           note = data.note || null;
           thread = Array.isArray(data.thread) ? data.thread : [];
           athletePlan = data.athletePlan || null;
+          dietRequest = data.dietRequest || null;
           if (Array.isArray(data.weights) && data.weights.length) writeWeightLog(data.weights);
         }
       } catch {
@@ -155,7 +157,7 @@
     }
     if (coachId && thread.length) writeThread(coachId, thread);
     else if (coachId) thread = readThread(coachId);
-    return { user, coach, note, coachId, thread, athletePlan };
+    return { user, coach, note, coachId, thread, athletePlan, dietRequest };
   }
 
   function todayDietLines(dateKey) {
@@ -673,8 +675,24 @@
     </section>`;
   }
 
-  function userCardsHtml(coachId, athletePlan, coach) {
-    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${dietPlanHtml(athletePlan, coach)}${sportPlanHtml(athletePlan)}${messageHtml(coachId)}`;
+  function dietRequestHtml(coachId, dietRequest, athletePlan) {
+    if (!coachId) return '';
+    const planStatus = athletePlan?.dietStatus || '';
+    if (planStatus === 'pending' || planStatus === 'accepted') return '';
+    const status = dietRequest?.status || '';
+    if (status === 'requested' || status === 'sent') {
+      return `<section class="athlete-desk-card"><h3>رژیم تخصصی</h3><p class="note">درخواست رژیم تخصصی ثبت شد. این رژیم عمومی نیست. منتظر برنامه مربی باش.</p></section>`;
+    }
+    return `<section class="athlete-desk-card">
+      <h3>رژیم تخصصی</h3>
+      <p class="note">اگر رژیم مخصوص خودت را می‌خواهی، نه فایل عمومی مربی، درخواست بده. مربی در میز کارش می‌بیند و برایت برنامه می‌نویسد.</p>
+      <button type="button" class="btn btn-primary" id="btn-diet-request">درخواست رژیم تخصصی</button>
+      <p class="note" id="diet-request-status" hidden></p>
+    </section>`;
+  }
+
+  function userCardsHtml(coachId, athletePlan, coach, dietRequest) {
+    return `${goalHtml()}${todayReportHtml()}${weightHtml()}${dietRequestHtml(coachId, dietRequest, athletePlan)}${dietPlanHtml(athletePlan, coach)}${sportPlanHtml(athletePlan)}${messageHtml(coachId)}`;
   }
 
   async function saveTodayWeight() {
@@ -888,11 +906,44 @@
     }
   }
 
+  async function sendDietRequest() {
+    const status = document.getElementById('diet-request-status');
+    const user = viewer();
+    if (!user?.token || isStaticHost()) {
+      showDeskErr('درخواست رژیم روی سرور محلی انجام می‌شود');
+      return;
+    }
+    if (status) {
+      status.hidden = false;
+      status.textContent = 'در حال ثبت درخواست…';
+    }
+    try {
+      const res = await fetch('/api/me/diet-request', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        showDeskErr(data?.error || 'درخواست ثبت نشد');
+        if (status) status.hidden = true;
+        return;
+      }
+      showDeskErr('');
+      await paintAthleteDesk();
+    } catch {
+      showDeskErr('درخواست ثبت نشد');
+      if (status) status.hidden = true;
+    }
+  }
+
   function bindUserCards(coachId, athletePlan) {
     const goalBtn = document.getElementById('btn-save-goal');
     if (goalBtn) goalBtn.addEventListener('click', () => saveDeskGoal());
     const weightBtn = document.getElementById('btn-save-weight');
     if (weightBtn) weightBtn.addEventListener('click', () => saveTodayWeight());
+    const requestBtn = document.getElementById('btn-diet-request');
+    if (requestBtn) requestBtn.addEventListener('click', () => sendDietRequest());
     const messageBtn = document.getElementById('btn-save-message');
     if (messageBtn) messageBtn.addEventListener('click', () => saveAthleteMessage(coachId));
     const buyDiet = document.getElementById('btn-buy-diet-plan');
@@ -984,7 +1035,7 @@
         ${sportHtml}
         ${bits.sportFile ? '<button type="button" class="btn btn-primary" id="btn-add-sport">اضافه کن به پلنر ورزشی</button>' : ''}
       </section>
-      ${userCardsHtml(state.coachId, state.athletePlan, state.coach)}
+      ${userCardsHtml(state.coachId, state.athletePlan, state.coach, state.dietRequest)}
       ${ownedFilesHtml('diet')}
       ${ownedFilesHtml('sport')}
       <section class="athlete-desk-card">

@@ -496,6 +496,26 @@ function sportRange(user, dates) {
   }, { total: 0, done: 0, days: 0 });
 }
 
+function dietRequestView(user, coachId) {
+  if (!coachId) return null;
+  const stored = user?.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests[coachId] : null;
+  if (stored && typeof stored === 'object' && stored.status) {
+    return { status: String(stored.status), at: stored.at || null };
+  }
+  const plan = athletePlanOf(user, coachId);
+  if (plan && ((plan.days && Object.keys(plan.days).length) || plan.dietStatus)) {
+    const status = plan.dietStatus === 'accepted' ? 'accepted' : (plan.dietStatus === 'declined' ? 'declined' : 'sent');
+    return { status, at: plan.dietAt || plan.at || null };
+  }
+  return null;
+}
+
+function setDietRequest(user, coachId, status) {
+  if (!user.dietRequests || typeof user.dietRequests !== 'object') user.dietRequests = {};
+  user.dietRequests[coachId] = { status, at: Date.now() };
+  return user.dietRequests[coachId];
+}
+
 function athleteFlags(user, review) {
   const today = dateKey(new Date());
   const todayLog = user.bundle?.log?.[today] || {};
@@ -504,10 +524,12 @@ function athleteFlags(user, review) {
   const target = Number(review.targetWeight);
   const weightGap = Boolean(latest && target > 0 && Math.abs(Number(latest.kg) - target) >= 1);
   const last = (review.thread || [])[review.thread.length - 1];
+  const requestStatus = review.dietRequest?.status || '';
   return {
     loggedToday,
     weightGap,
     unanswered: Boolean(last && last.from === 'athlete'),
+    dietRequested: requestStatus === 'requested',
   };
 }
 
@@ -548,6 +570,7 @@ function athleteReview(user, dates, focusKey) {
     sportRange: sportRange(user, dates),
     thread: coachThread(user, user.coachId),
     athletePlan: assignedPlanView(athletePlanOf(user, user.coachId)),
+    dietRequest: dietRequestView(user, user.coachId),
     counts,
     days,
     note: note ? { text: note.text, at: note.at } : null,
@@ -794,7 +817,11 @@ function mountPlatform(app) {
     if (ctx.user.role === 'coach') {
       return res.status(403).json({ error: 'فقط ورزشکار می‌تواند مربی را غیرفعال کند' });
     }
+    const prevCoachId = String(ctx.user.coachId || '');
     ctx.user.coachId = null;
+    if (prevCoachId && ctx.user.dietRequests && typeof ctx.user.dietRequests === 'object') {
+      delete ctx.user.dietRequests[prevCoachId];
+    }
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user) });
   });
@@ -938,7 +965,23 @@ function mountPlatform(app) {
       thread: coachId ? coachThread(ctx.user, coachId) : [],
       weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [],
       athletePlan: coachId ? assignedPlanView(athletePlanOf(ctx.user, coachId)) : null,
+      dietRequest: coachId ? dietRequestView(ctx.user, coachId) : null,
     });
+  });
+
+  app.post('/api/me/diet-request', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    if (ctx.user.role === 'coach') return res.status(403).json({ error: 'درخواست رژیم فقط برای ورزشکار است' });
+    const coachId = String(ctx.user.coachId || '');
+    if (!coachId) return res.status(400).json({ error: 'اول مربی را انتخاب کن' });
+    const current = dietRequestView(ctx.user, coachId);
+    if (current && current.status !== 'declined') {
+      return res.json({ dietRequest: current, already: true });
+    }
+    const dietRequest = setDietRequest(ctx.user, coachId, 'requested');
+    store.save(ctx.data);
+    res.json({ dietRequest: { status: dietRequest.status, at: dietRequest.at } });
   });
 
   app.post('/api/me/assigned-plan', (req, res) => {
@@ -962,6 +1005,7 @@ function mountPlatform(app) {
       plan.dietBought = bought;
       plan.dietStatus = accept ? 'accepted' : 'declined';
       plan.dietAt = Date.now();
+      setDietRequest(ctx.user, coachId, accept ? 'accepted' : 'declined');
     }
     if (!ctx.user.athletePlans || typeof ctx.user.athletePlans !== 'object') ctx.user.athletePlans = {};
     ctx.user.athletePlans[coachId] = plan;
@@ -1040,6 +1084,10 @@ function mountPlatform(app) {
       ? (allowed.find((item) => item.id === athlete.coachId) || allowed[0])
       : allowed[0];
     if (athlete.coachId !== coach.id) return res.status(403).json({ error: 'این ورزشکار مال تو نیست' });
+    const request = dietRequestView(athlete, coach.id);
+    if (!request || request.status === 'declined') {
+      return res.status(400).json({ error: 'این ورزشکار هنوز رژیم تخصصی درخواست نکرده' });
+    }
     const date = String(req.body?.date || '').trim();
     const extraDates = Array.isArray(req.body?.dates) ? req.body.dates : [];
     const dates = [date, ...extraDates].map((item) => String(item || '').trim()).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
@@ -1068,8 +1116,9 @@ function mountPlatform(app) {
     plan.dietAt = plan.at;
     plan.dietStatus = 'pending';
     plan.dietBought = Boolean(plan.dietBought);
+    setDietRequest(athlete, coach.id, 'sent');
     store.save(ctx.data);
-    res.json({ athletePlan: assignedPlanView(plan) });
+    res.json({ athletePlan: assignedPlanView(plan), dietRequest: dietRequestView(athlete, coach.id) });
   });
 
   app.post('/api/me/assigned-diet-buy', (req, res) => {

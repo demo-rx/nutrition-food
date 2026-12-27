@@ -24,6 +24,50 @@ function faNum(n) {
   return Number(n || 0).toLocaleString('fa-IR');
 }
 
+function plannerHasUpcomingDiet() {
+  if (typeof HNP === 'undefined' || typeof HNP.getCoachSlot !== 'function') return false;
+  const today = HNP.dateKey(new Date());
+  const slots = HNP.SLOT_ORDER || [];
+  if (slots.some((slot) => HNP.getCoachSlot(today, slot)?.name)) return true;
+  if (typeof HNP.getCoachPlan !== 'function') return false;
+  const plan = HNP.getCoachPlan() || {};
+  return Object.keys(plan).some((day) => day >= today && slots.some((slot) => plan[day]?.[slot]?.name));
+}
+
+function dietRevisionNotice(user, planOverride) {
+  const coachId = String(user?.coachId || '');
+  const plan = planOverride || (coachId && user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans[coachId] : null);
+  if (!plan || plan.dietStatus !== 'pending') return null;
+  if (!plan.dietBought) return null;
+  if (!plannerHasUpcomingDiet()) return null;
+  return {
+    id: `diet-rev-${coachId}-${plan.dietAt || plan.at || ''}`,
+    title: 'برنامه غذایی',
+    text: 'مربی برنامه‌ات را تغییر داد. برای دیدن تغییر و انتخاب برو میز کار.',
+    href: 'athlete-desk.html',
+  };
+}
+
+function isStaticHost() {
+  const host = String(location.hostname || '');
+  return host.endsWith('github.io') || host.endsWith('workers.dev');
+}
+
+async function loadDietRevisionNotice(user) {
+  const local = dietRevisionNotice(user);
+  if (local || !user?.token || isStaticHost()) return local;
+  try {
+    const res = await fetch('/api/me/followup', { headers: { Authorization: 'Bearer ' + user.token } });
+    const data = await res.json().catch(() => null);
+    const plan = data && data.athletePlan;
+    const coachId = String(user.coachId || (data && data.coach && data.coach.id) || '');
+    if (plan && coachId && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, plan);
+    return dietRevisionNotice({ ...user, coachId }, plan);
+  } catch {
+    return null;
+  }
+}
+
 function buildNotices() {
   const items = [];
   const user = typeof HNP !== 'undefined' ? HNP.currentUser() : null;
@@ -36,6 +80,8 @@ function buildNotices() {
     });
   } else {
     const today = HNP.dateKey(new Date());
+    const revision = dietRevisionNotice(user);
+    if (revision) items.push(revision);
     const pending = (HNP.SLOT_ORDER || []).filter((slot) => {
       const st = HNP.slotStatus(today, slot);
       return st.status === 'missed';
@@ -97,8 +143,10 @@ function buildNotices() {
   return items;
 }
 
-function paintNotices() {
-  const items = buildNotices();
+let paintedNotices = [];
+
+function paintNoticeItems(items) {
+  paintedNotices = items;
   const list = document.getElementById('notice-list');
   const dot = document.getElementById('notice-dot');
   const seen = readSeen();
@@ -114,12 +162,22 @@ function paintNotices() {
   }
 }
 
+async function paintNotices() {
+  const items = buildNotices();
+  paintNoticeItems(items);
+  const user = typeof HNP !== 'undefined' ? HNP.currentUser() : null;
+  if (!user || items.some((item) => String(item.id || '').startsWith('diet-rev-'))) return;
+  const revision = await loadDietRevisionNotice(user);
+  if (!revision) return;
+  paintNoticeItems([revision, ...items.filter((item) => item.id !== revision.id)]);
+}
+
 document.getElementById('btn-notices')?.addEventListener('click', () => {
   const panel = document.getElementById('notice-panel');
   if (!panel) return;
   panel.hidden = !panel.hidden;
   document.getElementById('btn-notices')?.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
-  if (!panel.hidden) markSeen(buildNotices().map((item) => item.id));
+  if (!panel.hidden) markSeen((paintedNotices.length ? paintedNotices : buildNotices()).map((item) => item.id));
   const dot = document.getElementById('notice-dot');
   if (dot && !panel.hidden) dot.hidden = true;
 });

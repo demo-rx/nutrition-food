@@ -325,6 +325,28 @@
 .diet-cycle-step.is-done::before { background: var(--green-600, #16a34a); border-color: var(--green-600, #16a34a); }
 .diet-cycle-step.is-now { color: var(--green-900, #14532d); font-weight: 700; }
 .diet-cycle-step.is-now::before { border-color: var(--green-600, #16a34a); background: #fff; box-shadow: 0 0 0 3px #dcfce7; }
+.diet-diff {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.diet-diff li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--green-100, #dcfce7);
+  border-radius: 12px;
+  background: #f8faf8;
+}
+.diet-diff li.is-changed {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.diet-diff span { color: #374151; font-size: 0.92rem; }
 #desk-plan-status { color: var(--green-700); font-weight: 700; }
 .desk-field {
   display: flex;

@@ -156,6 +156,7 @@
         dietStatus: athletePlan.dietStatus || (Object.keys(days).length ? 'pending' : ''),
         dietBought: Boolean(athletePlan.dietBought) || athletePlan.dietStatus === 'accepted',
       };
+      if (coachId && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, athletePlan);
     }
     if (coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId) || dietRequest;
     if (!coach && coachId) coach = await loadCoach(coachId);
@@ -199,6 +200,59 @@
       if (planned?.name) lines.push(`${slotLabel(slot)}: ${planned.name}`);
     });
     return lines;
+  }
+
+  function slotChoiceList(slotData) {
+    if (!slotData) return [];
+    const name = String(slotData.name || '').trim();
+    const alts = Array.isArray(slotData.alts) ? slotData.alts : [];
+    return [name, ...alts].map((item) => String(item || '').trim()).filter(Boolean);
+  }
+
+  function choiceKey(list) {
+    return [...new Set((list || []).map((item) => String(item || '').trim()).filter(Boolean))].sort().join('\n');
+  }
+
+  function choiceText(list) {
+    return (list || []).join(' یا ');
+  }
+
+  function newSlotChoices(plan, slot) {
+    const menu = plan?.dietMenu && typeof plan.dietMenu === 'object' ? plan.dietMenu : {};
+    const saved = Array.isArray(menu[slot]) ? menu[slot].map((item) => String(item || '').trim()).filter(Boolean) : [];
+    if (saved.length) return saved;
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.days || {}).filter((key) => key >= today).sort();
+    return slotChoiceList(dates.length ? (plan.days[dates[0]] || {})[slot] : null);
+  }
+
+  function plannerCompareDate() {
+    const today = HNP.dateKey(new Date());
+    if (todayDietLines(today).length) return today;
+    const all = typeof HNP.getCoachPlan === 'function' ? HNP.getCoachPlan() : {};
+    return Object.keys(all || {}).filter((key) => key >= today && todayDietLines(key).length).sort()[0] || today;
+  }
+
+  function plannerHasUpcomingDiet() {
+    const today = HNP.dateKey(new Date());
+    if (todayDietLines(today).length) return true;
+    if (typeof HNP.getCoachPlan !== 'function') return false;
+    const all = HNP.getCoachPlan() || {};
+    return Object.keys(all).some((key) => key >= today && todayDietLines(key).length);
+  }
+
+  function isDietRevision(plan) {
+    return Boolean(plan?.dietBought) && String(plan?.dietStatus || '') === 'pending' && plannerHasUpcomingDiet();
+  }
+
+  function dietDiffRows(plan) {
+    const date = plannerCompareDate();
+    return (HNP.SLOT_ORDER || []).map((slot) => {
+      const prev = slotChoiceList(HNP.getCoachSlot(date, slot));
+      const next = newSlotChoices(plan, slot);
+      if (!prev.length && !next.length) return null;
+      return { slot, prev, next, changed: choiceKey(prev) !== choiceKey(next) };
+    }).filter(Boolean);
   }
 
   function sportDayNumber(date) {
@@ -677,12 +731,35 @@
     if (!lines.length) return '';
     const notes = String(plan?.dietNotes || '').trim();
     const bought = Boolean(plan?.dietBought);
-    return `<section class="athlete-desk-card">
+    const revision = isDietRevision(plan);
+    const diff = revision ? dietDiffRows(plan) : [];
+    const changedCount = diff.filter((row) => row.changed).length;
+    const diffHtml = revision
+      ? `<ul class="diet-diff">${diff.map((row) => {
+        const label = row.slot === 'snackNight' ? SLOT_FA.snackNight : slotLabel(row.slot);
+        if (!row.changed) {
+          return `<li><b>${esc(label)}</b><span>همان قبلی</span></li>`;
+        }
+        return `<li class="is-changed"><b>${esc(label)} عوض شده</b><span>قبلی: ${esc(choiceText(row.prev) || 'خالی')}</span><span>جدید: ${esc(choiceText(row.next) || 'خالی')}</span></li>`;
+      }).join('')}</ul>`
+      : `<ul>${lines.join('')}</ul>`;
+    const revisionActions = revision
+      ? `<button type="button" class="btn btn-primary" id="btn-replace-diet-plan">پلن جدید را جایگزین کن</button>
+      <button type="button" class="btn btn-secondary" id="btn-merge-diet-plan">فقط تغییرهای جدید را به پلن اضافه کن</button>
+      <button type="button" class="btn btn-secondary" id="btn-later-diet-plan">فعلاً نه</button>
+      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
+      : '';
+    return `<section class="athlete-desk-card" id="${revision ? 'diet-revision' : 'diet-plan-card'}">
       <h3>برنامه غذایی مربی</h3>
-      <p class="note">${bought ? 'پرداخت موفق بود. اگر تأیید کنی وارد برنامه غذایی‌ات می‌شود.' : 'برنامه آماده شده. پرداخت هنوز انجام نشده. بعد از خرید و تأیید، برنامه غذایی‌ات پر می‌شود.'}</p>
-      <p class="note">این برنامه برای ${fa(dates.length)} روز است. هر وعده چند انتخاب دارد.</p>
-      <ul>${lines.join('')}</ul>
+      <p class="note">${revision
+        ? 'مربی در این برنامه تغییر داده. پلنر هنوز برنامه قبلی است. خودت انتخاب کن برنامه جدید جایش بنشیند، یا فقط تغییرهای جدید به پلن فعلی اضافه شود.'
+        : (bought ? 'پرداخت موفق بود. اگر تأیید کنی وارد برنامه غذایی‌ات می‌شود.' : 'برنامه آماده شده. پرداخت هنوز انجام نشده. بعد از خرید و تأیید، برنامه غذایی‌ات پر می‌شود.')}</p>
+      <p class="note">${revision
+        ? (changedCount ? `${fa(changedCount)} وعده عوض شده. این برنامه برای ${fa(dates.length)} روز است.` : `متن وعده‌ها همان است. این برنامه برای ${fa(dates.length)} روز است.`)
+        : `این برنامه برای ${fa(dates.length)} روز است. هر وعده چند انتخاب دارد.`}</p>
+      ${diffHtml}
       ${notes ? `<p class="note">${esc(notes).replace(/\n/g, '<br>')}</p>` : ''}
+      ${revisionActions}
       <p class="note" id="athlete-plan-status" hidden></p>
     </section>`;
   }
@@ -732,16 +809,22 @@
     const buyLabel = window.HNP && HNP.isPremium()
       ? 'خرید برنامه غذایی'
       : 'خرید برنامه غذایی';
+    const revision = cycle.key === 'paid' && isDietRevision(athletePlan);
     const nextBtn = cycle.key === 'ready'
       ? `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>
       <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
       : (cycle.key === 'paid'
-        ? `<button type="button" class="btn btn-primary" id="btn-accept-diet-plan">تأیید و بگذار در برنامه غذایی</button>
-      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
+        ? (revision
+          ? '<button type="button" class="btn btn-primary" id="btn-goto-diet-revision">ببین چه چیزی عوض شده</button>'
+          : `<button type="button" class="btn btn-primary" id="btn-accept-diet-plan">تأیید و بگذار در برنامه غذایی</button>
+      <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`)
         : '');
+    const cycleLabel = revision
+      ? 'مربی برنامه غذایی را تغییر داده. پایین، زیر برنامه غذایی مربی، انتخاب کن پلن جدید جایش بنشیند یا فقط تغییرها اضافه شود.'
+      : cycle.label;
     return `<section class="athlete-desk-card diet-cycle-card">
       <h3>وضعیت رژیم تخصصی</h3>
-      <p class="diet-cycle-now">${esc(cycle.label)}</p>
+      <p class="diet-cycle-now">${esc(cycleLabel)}</p>
       <ol class="diet-cycle">${steps}</ol>
       ${requestBtn}
       ${nextBtn}
@@ -855,6 +938,25 @@
     return true;
   }
 
+  function applyDietPlanChanges(plan) {
+    const today = HNP.dateKey(new Date());
+    const dates = Object.keys(plan?.days || {}).filter((key) => key >= today);
+    if (!dates.length || typeof HNP.setCoachSlot !== 'function') return false;
+    dates.forEach((key) => {
+      const slots = plan.days[key] || {};
+      (HNP.SLOT_ORDER || []).forEach((slot) => {
+        const nextChoices = slotChoiceList(slots[slot]).length
+          ? slotChoiceList(slots[slot])
+          : newSlotChoices({ ...plan, days: { [key]: slots } }, slot);
+        const prevChoices = slotChoiceList(HNP.getCoachSlot(key, slot));
+        if (choiceKey(prevChoices) === choiceKey(nextChoices)) return;
+        const name = String(slots[slot]?.name || nextChoices[0] || '').trim();
+        HNP.setCoachSlot(key, slot, { name, alts: slots[slot]?.alts || nextChoices.slice(1) });
+      });
+    });
+    return true;
+  }
+
   function applySportPlan(plan) {
     const today = HNP.dateKey(new Date());
     const dates = Object.keys(plan?.sportDays || {}).filter((key) => key >= today);
@@ -882,9 +984,16 @@
     return true;
   }
 
-  async function answerAssignedPlan(kind, accept, plan) {
+  async function answerAssignedPlan(kind, accept, plan, mode) {
     const status = document.getElementById(kind === 'sport' ? 'athlete-sport-status' : 'athlete-plan-status');
     const user = viewer();
+    if (kind === 'diet' && mode === 'later') {
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'پلنر عوض نشد. هر وقت خواستی از همین‌جا انتخاب کن.';
+      }
+      return;
+    }
     if (accept) {
       if (kind === 'diet' && !plan?.dietBought) {
         showDeskErr('اول برنامه غذایی را بخر');
@@ -893,9 +1002,12 @@
       const already = kind === 'sport'
         ? Boolean(Object.keys(plan?.sportDays || {}).length)
         : todayDietLines(HNP.dateKey(new Date())).length > 0;
+      const revision = kind === 'diet' && isDietRevision(plan);
       const ask = kind === 'sport'
         ? 'این برنامه ورزشی وارد پلنر ورزشی‌ات شود؟'
-        : (already ? 'برنامه غذایی فعلی عوض شود و برنامه مربی جایش بنشیند؟' : 'این برنامه وارد برنامه غذایی‌ات شود؟');
+        : (revision && mode === 'changes'
+          ? 'فقط وعده‌هایی که عوض شده در پلنر به‌روز شود؟'
+          : (already ? 'برنامه غذایی فعلی عوض شود و برنامه جدید جایش بنشیند؟' : 'این برنامه وارد برنامه غذایی‌ات شود؟'));
       if (!window.confirm(ask)) return;
     }
     if (user?.token && !isStaticHost()) {
@@ -928,12 +1040,15 @@
     }
     if (accept) {
       if (kind === 'sport') applySportPlan(plan);
+      else if (mode === 'changes') applyDietPlanChanges(plan);
       else applyDietPlan(plan);
     }
     if (status) {
       status.hidden = false;
       status.textContent = accept
-        ? (kind === 'sport' ? 'برنامه وارد پلنر ورزشی شد' : 'برنامه وارد پلنر غذایی شد')
+        ? (kind === 'sport'
+          ? 'برنامه وارد پلنر ورزشی شد'
+          : (mode === 'changes' ? 'فقط تغییرهای جدید به پلنر اضافه شد' : 'برنامه وارد پلنر غذایی شد'))
         : 'برنامه رد شد و پلنر عوض نشد';
     }
     await paintAthleteDesk();
@@ -1046,6 +1161,16 @@
     if (buyDiet) buyDiet.addEventListener('click', () => buyAssignedDiet());
     const acceptDiet = document.getElementById('btn-accept-diet-plan');
     if (acceptDiet) acceptDiet.addEventListener('click', () => answerAssignedPlan('diet', true, athletePlan));
+    const replaceDiet = document.getElementById('btn-replace-diet-plan');
+    if (replaceDiet) replaceDiet.addEventListener('click', () => answerAssignedPlan('diet', true, athletePlan, 'replace'));
+    const mergeDiet = document.getElementById('btn-merge-diet-plan');
+    if (mergeDiet) mergeDiet.addEventListener('click', () => answerAssignedPlan('diet', true, athletePlan, 'changes'));
+    const laterDiet = document.getElementById('btn-later-diet-plan');
+    if (laterDiet) laterDiet.addEventListener('click', () => answerAssignedPlan('diet', false, athletePlan, 'later'));
+    const gotoRevision = document.getElementById('btn-goto-diet-revision');
+    if (gotoRevision) gotoRevision.addEventListener('click', () => {
+      document.getElementById('diet-revision')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     const declineDiet = document.getElementById('btn-decline-diet-plan');
     if (declineDiet) declineDiet.addEventListener('click', () => answerAssignedPlan('diet', false, athletePlan));
     const acceptSport = document.getElementById('btn-accept-sport-plan');

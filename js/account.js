@@ -1669,6 +1669,7 @@ const HNP = (() => {
     setRole,
     getCoachSlot,
     getDayPlan,
+    getCoachPlan,
     setCoachSlot,
     applyParsedPlan,
     ownedPlans,

@@ -36,14 +36,16 @@ function emptyNut() {
 }
 
 function splitFruit(block) {
-  const choices = splitChoices(block);
-  if (choices.length > 1) return choices;
-  const text = choices[0] || tidy(block);
+  const text = tidy(block).replace(/^از لیست زیر مصرف کنید[:：]?\s*/i, '');
+  const byYaLine = text
+    .split(/^\s*یا\s*$/m)
+    .map((item) => tidy(item))
+    .filter((item) => item.length > 1 && !/^این موارد/.test(item));
+  if (byYaLine.length > 1) return byYaLine;
   return text
-    .replace(/^از لیست زیر مصرف کنید[:：]?\s*/i, '')
     .split(/\s*=\s*|\s+یا\s+/)
     .map((item) => tidy(item))
-    .filter((item) => item.length > 3);
+    .filter((item) => item.length > 1);
 }
 
 function slotForDay(choices, dayIndex, phase) {

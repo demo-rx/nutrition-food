@@ -234,6 +234,32 @@
     err.textContent = text || '';
   }
 
+  function parsePlanText(text) {
+    if (window.HNP_PARSE_PLAN && typeof HNP_PARSE_PLAN.parseChoiceListPlan === 'function') {
+      return HNP_PARSE_PLAN.parseChoiceListPlan(text);
+    }
+    return null;
+  }
+
+  async function parseDietFile(file) {
+    const res = await fetch(publicAsset(file));
+    if (!res.ok) throw new Error('فایل رژیم پیدا نشد');
+    const name = String(file).split('/').pop() || 'plan.txt';
+    const blob = await res.blob();
+    const asText = /\.txt$/i.test(name) || String(blob.type || '').startsWith('text/');
+    if (asText) {
+      const parsed = parsePlanText(await blob.text());
+      if (parsed) return parsed;
+    }
+    if (isStaticHost()) throw new Error('رژیم خوانده نشد');
+    const body = new FormData();
+    body.append('photo', new File([blob], name, { type: blob.type || 'text/plain' }));
+    const response = await fetch('/api/parse-meal-plan', { method: 'POST', body });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'رژیم خوانده نشد');
+    return data;
+  }
+
   async function addDietToPlanner(file) {
     const status = document.getElementById('desk-plan-status');
     const btn = document.getElementById('btn-add-diet');
@@ -250,15 +276,7 @@
     }
     showDeskErr('');
     try {
-      const res = await fetch(publicAsset(file));
-      if (!res.ok) throw new Error('فایل رژیم پیدا نشد');
-      const blob = await res.blob();
-      const name = String(file).split('/').pop() || 'plan.txt';
-      const body = new FormData();
-      body.append('photo', new File([blob], name, { type: blob.type || 'text/plain' }));
-      const response = await fetch('/api/parse-meal-plan', { method: 'POST', body });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'رژیم خوانده نشد');
+      const data = await parseDietFile(file);
       HNP.applyParsedPlan(data, HNP.dateKey(new Date()));
       if (status) status.textContent = 'به پلنر غذاییت اضافه شد';
       location.href = 'plan.html';

@@ -844,11 +844,21 @@ async function uploadPlanFile(file, alreadyConfirmed) {
   status.hidden = false;
   status.textContent = I18N.t('photo.loading');
   try {
-    const body = new FormData();
-    body.append('photo', file);
-    const response = await fetch('/api/parse-meal-plan', { method: 'POST', body });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || I18N.t('photo.fail'));
+    const host = String(location.hostname || '');
+    const staticHost = host.endsWith('github.io') || host.endsWith('workers.dev');
+    const asText = /\.txt$/i.test(file.name || '') || String(file.type || '').startsWith('text/');
+    let data = null;
+    if (asText && window.HNP_PARSE_PLAN && typeof HNP_PARSE_PLAN.parseChoiceListPlan === 'function') {
+      data = HNP_PARSE_PLAN.parseChoiceListPlan(await file.text());
+    }
+    if (!data) {
+      if (staticHost) throw new Error(I18N.t('photo.fail'));
+      const body = new FormData();
+      body.append('photo', file);
+      const response = await fetch('/api/parse-meal-plan', { method: 'POST', body });
+      data = await response.json();
+      if (!response.ok) throw new Error(data.error || I18N.t('photo.fail'));
+    }
     const n = HNP.applyParsedPlan(data, HNP.dateKey(selectedDate));
     renderPlanner();
     renderFacts();

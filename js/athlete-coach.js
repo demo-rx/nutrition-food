@@ -181,6 +181,17 @@
     return Boolean(window.HNP && HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(coachId));
   }
 
+  function specializedOpen(state) {
+    const cycle = typeof HNP.dietCycle === 'function'
+      ? HNP.dietCycle(state?.dietRequest, state?.athletePlan)
+      : { key: '' };
+    return ['requested', 'seen', 'preparing', 'ready', 'paid'].includes(cycle.key);
+  }
+
+  function hidePublicDiet(state) {
+    return specializedTaken(state) || specializedOpen(state);
+  }
+
   function todayDietLines(dateKey) {
     const lines = [];
     (HNP.SLOT_ORDER || []).forEach((slot) => {
@@ -236,15 +247,12 @@
     const ownedDiet = ownedFor(state.coachId, 'diet');
     const ownedSport = ownedFor(state.coachId, 'sport');
     const sportFile = ownedSport?.file || state.coach?.sportPlanFile || '';
-    const dietFile = specializedTaken(state) ? '' : (ownedDiet?.file || state.coach?.planFile || '');
+    const dietFile = '';
     let sport = '';
     if (sportFile && (ownedSport || state.user?.ownedSport?.[state.coachId] || state.coachId)) {
       sport = todaySportBlock(await fetchText(sportFile), date);
     }
-    let dietFallback = '';
-    if (!diet.length && dietFile) {
-      dietFallback = (await fetchText(dietFile)).trim();
-    }
+    const dietFallback = '';
     return { diet, dietFallback, sport, ownedDiet, ownedSport, dietFile, sportFile };
   }
 
@@ -391,7 +399,7 @@
     const title = diet ? 'فایل‌های رژیم من' : 'فایل‌های ورزشی من';
     const empty = diet
       ? (hidePublicDiet
-        ? 'رژیم تخصصی را گرفتی. فایل رژیم عمومی دیگر لازم نیست.'
+        ? 'تا برنامه تخصصی تأیید نشده، فایل رژیم عمومی اینجا نمی‌آید.'
         : 'هنوز فایل رژیمی نداری. از صفحه مربی رژیم را بگیر.')
       : 'هنوز فایل ورزشی نداری. از صفحه مربی برنامه ورزشی را بگیر.';
     if (!plans.length) {
@@ -1089,19 +1097,19 @@
       bindUserCards('', null);
       return;
     }
-    const hidePublicDiet = specializedTaken(state);
+    const hidePublic = hidePublicDiet(state);
     const bits = await todayBits(state);
     const photo = publicAsset(state.coach?.photo || '');
     const dietHtml = bits.diet.length
       ? `<ul>${bits.diet.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`
       : bits.dietFallback
         ? linesHtml(bits.dietFallback)
-        : '<p class="my-coach-empty">برای امروز وعده‌ای در پلنر نیست. رژیم مربی را به پلنر غذایی اضافه کن.</p>';
+        : `<p class="my-coach-empty">${specializedTaken(state) ? 'برای امروز وعده‌ای در پلنر نیست.' : 'برای امروز وعده‌ای در پلنر نیست. برنامه غذایی بعد از نوشتن مربی، خرید و تأیید پر می‌شود.'}</p>`;
     const sportHtml = bits.sport
       ? linesHtml(bits.sport)
       : '<p class="my-coach-empty">برنامه ورزشی امروز در فایل مربی پیدا نشد.</p>';
     const assignedDiet = state.athletePlan?.dietStatus || '';
-    const canAddDiet = Boolean(bits.dietFile) && assignedDiet !== 'pending' && assignedDiet !== 'accepted';
+    const canAddDiet = false;
     box.innerHTML = `
       <section class="athlete-desk-card">
         <div class="my-coach-head">
@@ -1126,7 +1134,7 @@
         ${bits.sportFile ? '<button type="button" class="btn btn-primary" id="btn-add-sport">اضافه کن به پلنر ورزشی</button>' : ''}
       </section>
       ${userCardsHtml(state.coachId, state.athletePlan, state.coach, state.dietRequest)}
-      ${ownedFilesHtml('diet', hidePublicDiet)}
+      ${ownedFilesHtml('diet', hidePublic)}
       ${ownedFilesHtml('sport')}
       <section class="athlete-desk-card">
         ${noteHtml(state.note, 'مربی هنوز یادداشتی برای تو ننوشته.')}

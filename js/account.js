@@ -429,13 +429,9 @@ const HNP = (() => {
     const changed = String(session.coachId || '') !== String(id || '');
     const ownedSport = { ...(session.ownedSport || {}) };
     const ownedDiet = { ...(session.ownedDiet || {}) };
-    if (id) {
-      ownedSport[id] = true;
-      if (!tookSpecializedDiet(id)) ownedDiet[id] = true;
-    }
+    if (id) ownedSport[id] = true;
     const next = { ...session, coachId: id, ownedSport, ownedDiet };
-    if (id) next.planTaken = true;
-    else if (changed) next.planTaken = Boolean(session.planTaken);
+    if (!id && changed) next.planTaken = Boolean(session.planTaken);
     writeJson(SESSION_KEY, next);
     const users = getUsers();
     const key = normalizeEmail(session.email);
@@ -446,7 +442,6 @@ const HNP = (() => {
         ownedSport: { ...(users[key].ownedSport || {}), ...ownedSport },
         ownedDiet: { ...(users[key].ownedDiet || {}), ...ownedDiet },
       };
-      if (id) patch.planTaken = true;
       users[key] = patch;
       writeJson(USERS_KEY, users);
     }

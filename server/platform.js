@@ -881,10 +881,7 @@ function mountPlatform(app) {
     const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
     ctx.user.coachId = coachId;
-    ctx.user.planTaken = true;
-    const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
     const owned = ctx.user.ownedSport && typeof ctx.user.ownedSport === 'object' ? ctx.user.ownedSport : {};
-    ctx.user.ownedDiet = { ...ownedDiet, [coachId]: true };
     ctx.user.ownedSport = { ...owned, [coachId]: true };
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user) });
@@ -921,8 +918,12 @@ function mountPlatform(app) {
     if (tookSpecializedDiet(ctx.user, coachId)) {
       return res.status(409).json({ error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' });
     }
+    const requestKey = dietCycleKey(dietRequestView(ctx.user, coachId), athletePlanOf(ctx.user, coachId));
+    if (['requested', 'seen', 'preparing', 'ready', 'paid'].includes(requestKey)) {
+      return res.status(409).json({ error: 'درخواست رژیم تخصصی ثبت شده. رژیم عمومی دیگر داده نمی‌شود' });
+    }
     const ownedDiet = ctx.user.ownedDiet && typeof ctx.user.ownedDiet === 'object' ? ctx.user.ownedDiet : {};
-    if (ownedDiet[coachId] || (ctx.user.coachId === coachId && ctx.user.planTaken)) {
+    if (ownedDiet[coachId]) {
       return res.json({
         user: store.publicUser(ctx.user),
         athleteCount: store.athleteCount(ctx.data, coachId),

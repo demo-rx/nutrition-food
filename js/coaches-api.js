@@ -115,6 +115,8 @@
         extra.forEach((coach) => {
           const normalized = normalizeCoach(coach);
           if (!normalized || seen.has(normalized.id)) return;
+          const sameName = coaches.some((item) => String(item.name || '').trim() === String(normalized.name || '').trim());
+          if (sameName) return;
           coaches.push(normalized);
         });
       } catch {
@@ -168,6 +170,12 @@
   async function claimCoach(id, token) {
     if (window.HNP && typeof HNP.tookSpecializedDiet === 'function' && HNP.tookSpecializedDiet(id)) {
       return { ok: false, error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' };
+    }
+    if (window.HNP && typeof HNP.dietCycle === 'function') {
+      const cycle = HNP.dietCycle(HNP.dietRequestOf(id), HNP.athletePlanOf(id));
+      if (['requested', 'seen', 'preparing', 'ready', 'paid'].includes(cycle.key)) {
+        return { ok: false, error: 'درخواست رژیم تخصصی ثبت شده. رژیم عمومی دیگر داده نمی‌شود' };
+      }
     }
     if (isStaticHost() || !token) return { ok: true, static: true };
     try {

@@ -63,6 +63,9 @@
       })(),
       sportPlanPrice: Number(coach.sportPlanPrice) > 0 ? Number(coach.sportPlanPrice) : 129000,
       sportPlanName: coach.sportPlanName || '',
+      credentials: String(coach.credentials || coach.bio || '').trim(),
+      approved: coach.approved == null ? true : Boolean(coach.approved),
+      active: coach.active == null ? (coach.approved == null ? true : Boolean(coach.approved)) : Boolean(coach.active),
     };
   }
 
@@ -113,7 +116,11 @@
         const extra = await HNP_SUPA.listCoaches();
         const seen = new Set(coaches.map((coach) => coach.id));
         extra.forEach((coach) => {
-          const normalized = normalizeCoach(coach);
+          const normalized = normalizeCoach({
+            ...coach,
+            approved: coach.approved == null ? false : coach.approved,
+            active: coach.active == null ? false : coach.active,
+          });
           if (!normalized || seen.has(normalized.id)) return;
           const sameName = coaches.some((item) => String(item.name || '').trim() === String(normalized.name || '').trim());
           if (sameName) return;
@@ -177,6 +184,10 @@
         return { ok: false, error: 'درخواست رژیم تخصصی ثبت شده. رژیم عمومی دیگر داده نمی‌شود' };
       }
     }
+    const listed = await getCoach(id);
+    if (listed && (listed.approved === false || listed.active === false)) {
+      return { ok: false, error: listed.approved === false ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد' : 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد' };
+    }
     if (isStaticHost() || !token) return { ok: true, static: true };
     try {
       const response = await fetch(`${apiBase()}/api/me/coach`, {
@@ -193,6 +204,10 @@
   }
 
   async function claimSportPlan(id, token) {
+    const listed = await getCoach(id);
+    if (listed && (listed.approved === false || listed.active === false)) {
+      return { ok: false, error: listed.approved === false ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد' : 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد' };
+    }
     if (isStaticHost() || !token) return { ok: true, static: true };
     try {
       const response = await fetch(`${apiBase()}/api/me/coach/sport`, {

@@ -1,4 +1,4 @@
-const CACHE = 'hnp-v135';
+const CACHE = 'hnp-v136';
 const PRECACHE = [
   '/',
   '/index.html',

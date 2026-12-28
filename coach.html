@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=coach-sport1">
+  <link rel="stylesheet" href="css/platform.css?v=coach-us02">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -141,7 +141,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/account.js?v=special-hold2"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=special-hold2"></script>
+  <script src="js/coaches-api.js?v=coach-us02"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -366,6 +366,7 @@
       body.set('style', fieldValue('style'));
       body.set('audience', fieldValue('audience'));
       body.set('bio', fieldValue('bio'));
+      body.set('credentials', fieldValue('credentials'));
       body.set('planName', document.getElementById('diet-name').textContent.trim());
       body.set('planPrice', String(readPlanPriceInput()));
       const sportName = document.getElementById('own-sport-name');
@@ -483,9 +484,12 @@
         isMine ? '<h2>درباره مربی</h2>' : '',
         `<p><strong>عنوان:</strong> ${live('title', c.title, 'مثلاً مربی تغذیه')}</p>`,
         `<p><strong>تخصص:</strong> ${live('specialty', c.specialty, 'تخصص را بنویس')}</p>`,
+        `<p><strong>سوابق:</strong> ${live('credentials', c.credentials, 'سوابق و سابقه کارت را بنویس')}</p>`,
         `<p><strong>سبک رژیم:</strong> ${live('style', c.style, 'سبک رژیم را بنویس')}</p>`,
         `<p><strong>برای چه کسی:</strong> ${live('audience', c.audience, 'مخاطب را بنویس')}</p>`,
         `<p>${live('bio', c.bio, 'درباره خودت بنویس')}</p>`,
+        `<p class="coach-profile-status"><strong>وضعیت:</strong> <span class="coach-status ${!c.approved ? 'is-pending' : (!c.active ? 'is-off' : 'is-on')}">${!c.approved ? 'در انتظار تأیید' : (!c.active ? 'غیرفعال' : 'فعال')}</span></p>`,
+        `<p><strong>خدمات:</strong> رژیم ${formatPlanPrice(c.planPrice ?? 99000)} · ورزشی ${formatPlanPrice(c.sportPlanPrice ?? 129000)}</p>`,
       ].join('');
       if (!isMine) {
         document.querySelectorAll('#about p').forEach((p) => {
@@ -572,12 +576,16 @@
           pickLead.textContent = 'اول کار مربی را ببین. اگر انتخابش کنی فیلم‌ها باز می‌شوند. رژیم عمومی جدا خریده می‌شود و رژیم تخصصی بعد از درخواست، نوشتن مربی، خرید و تأیید وارد برنامه غذایی می‌شود.';
         }
       }
+      const canSell = Boolean(c.approved && c.active);
       const livePlan = isMine
         ? Boolean(c.planFile && c.planPublished)
-        : Boolean(c.planFile);
+        : Boolean(c.planFile && canSell);
       const liveSport = isMine
         ? Boolean(c.sportPlanFile && c.sportPlanPublished)
-        : Boolean(c.sportPlanFile);
+        : Boolean(c.sportPlanFile && canSell);
+      const sellBlock = !c.approved
+        ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد.'
+        : (!c.active ? 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد.' : '');
       document.getElementById('diet').hidden = !isMine && !showBuy;
       document.getElementById('diet-buy').hidden = !showBuy;
       const dietHead = document.getElementById('diet-head');
@@ -597,8 +605,8 @@
       paintOwnPlanTools(c);
       if (!livePlan) {
         wait.hidden = isMine;
-        wait.textContent = 'رژیم این مربی هنوز منتشر نشده.';
-        if (!isMine) document.getElementById('diet-name').textContent = 'رژیم این مربی هنوز منتشر نشده';
+        wait.textContent = sellBlock || 'رژیم این مربی هنوز منتشر نشده.';
+        if (!isMine) document.getElementById('diet-name').textContent = sellBlock || 'رژیم این مربی هنوز منتشر نشده';
       } else {
         wait.hidden = !specializedHold;
         if (specializedHold && !isMine) wait.textContent = specializedDiet
@@ -646,7 +654,7 @@
       document.getElementById('sport-price').textContent = sportPriceLabel;
       if (!isMine && !liveSport) {
         sportWait.hidden = false;
-        sportWait.textContent = 'برنامه ورزشی این مربی هنوز منتشر نشده.';
+        sportWait.textContent = sellBlock || 'برنامه ورزشی این مربی هنوز منتشر نشده.';
       } else if (!isMine) {
         sportWait.hidden = true;
         if (showBuy && !ownedSport) {
@@ -693,6 +701,16 @@
     }
     async function claimDiet() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (currentCoach && (!currentCoach.approved || !currentCoach.active)) {
+        const msg = document.getElementById('msg');
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = !currentCoach.approved
+            ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد.'
+            : 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد.';
+        }
+        return;
+      }
       if (HNP.tookSpecializedDiet && HNP.tookSpecializedDiet(id)) {
         const msg = document.getElementById('msg');
         if (msg) {
@@ -727,6 +745,16 @@
     }
     async function claimSport() {
       if (isMine || (HNP.currentUser() || {}).role === 'coach' || HNP.getRole() === 'coach') return;
+      if (currentCoach && (!currentCoach.approved || !currentCoach.active)) {
+        const msg = document.getElementById('sport-msg');
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = !currentCoach.approved
+            ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد.'
+            : 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد.';
+        }
+        return;
+      }
       if (HNP.ownedPlans().some((item) => item.coachId === id && item.kind === 'sport')) return;
       if (!HNP.isLoggedIn()) {
         location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);

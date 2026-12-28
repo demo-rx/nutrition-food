@@ -157,17 +157,46 @@
 
       document.getElementById('coaches-count').textContent = `${(data.coaches || []).length} مربی`;
       document.getElementById('coaches').innerHTML = (data.coaches || []).map((item) => `
-        <article class="review-item">
+        <article class="review-item" data-coach-id="${esc(item.id)}">
           <b>${esc(item.name)}</b>
           <span class="note">${esc(item.title)} · ${esc(item.email || 'بدون ایمیل حساب')}</span>
           <p>
             ورزشکار فعال رژیم: ${esc(String(item.athleteCount || 0))}
             · نظر: ${esc(String(item.reviewCount || 0))}
             · فایل: ${item.live ? 'منتشر شده' : 'منتشر نشده'}
+            · تأیید: ${item.approved ? 'شده' : 'نشده'}
+            · وضعیت: ${item.active ? 'فعال' : 'غیرفعال'}
           </p>
           <p class="note"><a href="coach.html?id=${encodeURIComponent(item.id)}">صفحه مربی</a></p>
+          ${isStaticHost() || !token() ? '' : `
+            <button type="button" class="btn btn-primary coach-approve" ${item.approved ? 'hidden' : ''}>تأیید مربی</button>
+            <button type="button" class="btn btn-secondary coach-unapprove" ${item.approved ? '' : 'hidden'}>لغو تأیید</button>
+            <button type="button" class="btn btn-secondary coach-activate" ${item.approved && !item.active ? '' : 'hidden'}>فعال کن</button>
+            <button type="button" class="btn btn-secondary coach-deactivate" ${item.active ? '' : 'hidden'}>غیرفعال کن</button>
+          `}
         </article>
       `).join('') || '<p class="note">مربی‌ای نیست.</p>';
+      document.querySelectorAll('#coaches [data-coach-id]').forEach((card) => {
+        const id = card.getAttribute('data-coach-id');
+        const run = async (kind) => {
+          showErr('');
+          const res = await fetch('/api/admin/coaches/' + encodeURIComponent(id) + '/' + kind, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showErr(json.error || 'انجام نشد');
+            return;
+          }
+          await load();
+        };
+        card.querySelector('.coach-approve')?.addEventListener('click', () => run('approve'));
+        card.querySelector('.coach-unapprove')?.addEventListener('click', () => run('unapprove'));
+        card.querySelector('.coach-activate')?.addEventListener('click', () => run('activate'));
+        card.querySelector('.coach-deactivate')?.addEventListener('click', () => run('deactivate'));
+      });
     }
     async function loadStaticPanel() {
       let data = {
@@ -180,7 +209,7 @@
         coaches: [],
       };
       try {
-        const res = await fetch('data/admin-panel.json?v=92');
+        const res = await fetch('data/admin-panel.json?v=coach-us02');
         const json = await res.json();
         if (res.ok && json && typeof json === 'object') data = { ...data, ...json };
       } catch {

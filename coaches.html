@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربیان | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=coach-gh-test1">
+  <link rel="stylesheet" href="css/platform.css?v=coach-us02">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -39,7 +39,7 @@
   <script src="js/supabase.js"></script>
   <script src="js/account.js"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=special-hold2"></script>
+  <script src="js/coaches-api.js?v=coach-us02"></script>
   <script>
     const PAGE_SIZE = 4;
     let ranked = [];
@@ -96,6 +96,29 @@
       pickMsg.classList.toggle('is-bad', Boolean(bad));
     }
 
+    function faPrice(value, fallback) {
+      const n = Number(value);
+      const price = Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+      return `${price.toLocaleString('fa-IR')} تومان`;
+    }
+
+    function statusLabel(c) {
+      if (!c.approved) return 'در انتظار تأیید';
+      if (!c.active) return 'غیرفعال';
+      return 'فعال';
+    }
+
+    function servicesLabel(c) {
+      const parts = [];
+      if (c.planFile) parts.push(`رژیم ${faPrice(c.planPrice, 99000)}`);
+      if (c.sportPlanFile) parts.push(`ورزشی ${faPrice(c.sportPlanPrice, 129000)}`);
+      if (!parts.length) {
+        parts.push(`رژیم ${faPrice(c.planPrice, 99000)}`);
+        parts.push(`ورزشی ${faPrice(c.sportPlanPrice, 129000)}`);
+      }
+      return parts.join(' · ');
+    }
+
     function cardHtml(c, opts) {
       const { selected, rank, mine } = opts;
       const pickBtn = selected
@@ -104,6 +127,8 @@
       const rankBadge = rank
         ? `<span class="coach-rank-badge">رتبه ${rank}</span>`
         : '';
+      const status = statusLabel(c);
+      const statusClass = !c.approved ? 'is-pending' : (!c.active ? 'is-off' : 'is-on');
       return `
         <article class="coach-card coach-card-link ${mine ? 'is-my-coach' : ''}" data-id="${esc(c.id)}" data-href="coach.html?id=${encodeURIComponent(c.id)}" role="link" tabindex="0">
           <img class="coach-photo" src="${esc(c.photo || '')}" alt="">
@@ -112,6 +137,9 @@
             <strong>${esc(c.name)}${mine ? ' · مربی تو' : ''}</strong>
             <span class="coach-rate">${starsHtml(c.rating)} <span class="coach-rate-num">${esc(c.rating || '—')}</span></span>
             <span>${esc(c.specialty || c.title || '')}</span>
+            <span class="coach-status ${statusClass}">${esc(status)}</span>
+            <span class="coach-cred">${esc(c.credentials || 'سوابق هنوز نوشته نشده')}</span>
+            <span class="coach-services">${esc(servicesLabel(c))}</span>
             <em>${esc(c.athleteCount || 0)} ورزشکار الان از رژیم غذایی این مربی استفاده می‌کنند</em>
             ${pickBtn ? `<span class="coach-card-actions">${pickBtn}</span>` : ''}
           </span>
@@ -131,7 +159,7 @@
     function matchesSearch(c) {
       const q = searchQuery();
       if (!q) return true;
-      const blob = [c.name, c.specialty, c.title, c.style].filter(Boolean).join(' ').toLowerCase();
+      const blob = [c.name, c.specialty, c.title, c.style, c.credentials].filter(Boolean).join(' ').toLowerCase();
       return blob.includes(q);
     }
 

@@ -36,6 +36,9 @@ const SEED = {
       style: 'پروتئین بالا، وعده‌های منظم و بازیابی بعد از تمرین',
       audience: 'مناسب کسی که تمرین قدرتی دارد و می‌خواهد بدون رژیم خیلی سخت عضله بسازد',
       bio: 'برنامه غذایی ورزشی با تمرکز روی پروتئین و بازیابی.',
+      credentials: 'سابقه مربیگری بدنسازی و تغذیه ورزشی؛ تمرکز روی پروتئین، وعده منظم و بازیابی بعد از تمرین.',
+      approved: true,
+      active: true,
       planFile: '/assets/plans/nima-plan.txt',
       planName: 'رژیم پروتئین نیما',
       sportPlanFile: '/assets/plans/nima-sport.txt',
@@ -57,6 +60,9 @@ const SEED = {
       style: 'رژیم متعادل، حجم غذای کافی و بدون حذف کامل کربوهیدرات',
       audience: 'مناسب کسی که می‌خواهد چربی کم کند و وسط روز بی‌انرژی نشود',
       bio: 'رژیم متعادل برای کاهش چربی بدون افت انرژی.',
+      credentials: 'سابقه مربیگری فیتنس و کاهش چربی؛ رژیم متعادل بدون حذف کامل کربوهیدرات.',
+      approved: true,
+      active: true,
       planFile: '/assets/plans/sara-plan.txt',
       planName: 'رژیم تعادل سارا',
       sportPlanFile: '/assets/plans/sara-sport.txt',
@@ -77,11 +83,39 @@ function checkPassword(password, salt, hash) {
   return hashPassword(password, salt).hash === hash;
 }
 
+function catalogCoach(id) {
+  return (SEED.coaches || []).find((coach) => coach.id === id) || null;
+}
+
+function ensureCoachMarketFields(data) {
+  if (!Array.isArray(data.coaches)) return false;
+  let changed = false;
+  data.coaches.forEach((coach) => {
+    const seed = catalogCoach(coach.id);
+    if (!String(coach.credentials || '').trim()) {
+      coach.credentials = String(seed?.credentials || coach.bio || '').trim();
+      changed = true;
+    }
+    if (typeof coach.approved !== 'boolean') {
+      coach.approved = Boolean(seed?.approved);
+      changed = true;
+    }
+    if (typeof coach.active !== 'boolean') {
+      coach.active = Boolean(coach.approved);
+      changed = true;
+    }
+  });
+  return changed;
+}
+
 function load() {
   try {
-    return JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    if (ensureCoachMarketFields(data)) save(data);
+    return data;
   } catch {
     const seed = JSON.parse(JSON.stringify(SEED));
+    ensureCoachMarketFields(seed);
     save(seed);
     return seed;
   }
@@ -170,6 +204,9 @@ function ensureCoachRecord(data, user) {
     style: '',
     audience: '',
     bio: 'این مربی خودش در اپ ثبت‌نام کرده است.',
+    credentials: '',
+    approved: false,
+    active: false,
     planFile: '',
     planName: '',
     videos: [],
@@ -189,5 +226,6 @@ module.exports = {
   isAdmin,
   athleteCount,
   ensureCoachRecord,
+  ensureCoachMarketFields,
   SEED,
 };

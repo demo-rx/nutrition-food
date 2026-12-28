@@ -84,6 +84,24 @@ function isSportPlanLive(coach) {
   return Boolean(coach?.sportPlanFile) && coach.sportPlanPublished !== false;
 }
 
+function coachApproved(coach) {
+  return coach?.approved === true;
+}
+
+function coachActive(coach) {
+  return coachApproved(coach) && coach?.active !== false;
+}
+
+function coachCanTakePaidOrder(coach) {
+  return coachActive(coach);
+}
+
+function paidOrderBlock(coach) {
+  if (!coachApproved(coach)) return 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد';
+  if (!coachActive(coach)) return 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد';
+  return '';
+}
+
 const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
 const SLOT_FA = {
   breakfast: 'صبحانه',
@@ -178,12 +196,15 @@ function publicCoach(coach, data) {
     style: coach.style || '',
     audience: coach.audience || '',
     bio: coach.bio || '',
+    credentials: coach.credentials || coach.bio || '',
+    approved: coachApproved(coach),
+    active: coachActive(coach),
     videos: coach.videos || [],
-    planName: live ? (coach.planName || '') : '',
-    planFile: live ? coach.planFile : '',
+    planName: live && coachCanTakePaidOrder(coach) ? (coach.planName || '') : '',
+    planFile: live && coachCanTakePaidOrder(coach) ? coach.planFile : '',
     planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
-    sportPlanName: sportLive ? (coach.sportPlanName || '') : '',
-    sportPlanFile: sportLive ? coach.sportPlanFile : '',
+    sportPlanName: sportLive && coachCanTakePaidOrder(coach) ? (coach.sportPlanName || '') : '',
+    sportPlanFile: sportLive && coachCanTakePaidOrder(coach) ? coach.sportPlanFile : '',
     sportPlanPrice: normalizePlanPrice(coach.sportPlanPrice ?? 129000),
     athleteCount: store.athleteCount(data, coach.id),
     reviews: publicReviews(coach),
@@ -197,6 +218,9 @@ function ownerCoach(coach, data) {
     planName: coach.planName || '',
     planFile: coach.planFile || '',
     planPublished: isPlanLive(coach),
+    credentials: coach.credentials || coach.bio || '',
+    approved: coachApproved(coach),
+    active: Boolean(coach.active),
     planTable: coach.planTable || null,
     planPrice: normalizePlanPrice(coach.planPrice ?? 99000),
     sportPlanName: coach.sportPlanName || '',
@@ -228,6 +252,8 @@ function adminCoach(coach) {
     ...publicCoach(coach, { users: {} }),
     athleteCount: undefined,
     live: isPlanLive(coach),
+    approved: coachApproved(coach),
+    active: coachActive(coach),
     publishedName: isPlanLive(coach) ? (coach.planName || '') : '',
     draft: draft ? {
       originalName: draft.originalName || '',
@@ -908,6 +934,9 @@ function mountPlatform(app) {
     const coachId = String(req.body.coachId || '');
     const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    const blocked = paidOrderBlock(coach);
+    if (blocked) return res.status(409).json({ error: blocked });
+    if (!isPlanLive(coach)) return res.status(404).json({ error: 'رژیم این مربی هنوز منتشر نشده' });
     const email = String(ctx.user.email || '').trim().toLowerCase();
     if (ctx.user.role === 'coach') {
       return res.status(403).json({ error: 'خرید رژیم فقط برای ورزشکار است' });
@@ -942,6 +971,8 @@ function mountPlatform(app) {
     const coachId = String(req.body.coachId || '');
     const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    const blocked = paidOrderBlock(coach);
+    if (blocked) return res.status(409).json({ error: blocked });
     if (!isSportPlanLive(coach)) {
       return res.status(404).json({ error: 'برنامه ورزشی این مربی هنوز منتشر نشده' });
     }
@@ -1272,6 +1303,9 @@ function mountPlatform(app) {
     if (ctx.user.role === 'coach') return res.status(403).json({ error: 'خرید برنامه فقط برای ورزشکار است' });
     const coachId = String(ctx.user.coachId || '');
     if (!coachId) return res.status(400).json({ error: 'اول مربی را انتخاب کن' });
+    const coach = (ctx.data.coaches || []).find((item) => item.id === coachId);
+    const blocked = paidOrderBlock(coach);
+    if (blocked) return res.status(409).json({ error: blocked });
     const plan = athletePlanOf(ctx.user, coachId);
     if (!plan || !plan.days || !Object.keys(plan.days).length) {
       return res.status(404).json({ error: 'مربی هنوز برنامه غذایی برایت ننوشته' });
@@ -1383,6 +1417,7 @@ function mountPlatform(app) {
     coach.style = text('style', coach.style || '', 200);
     coach.audience = text('audience', coach.audience || '', 200);
     coach.bio = text('bio', coach.bio || '', 800);
+    coach.credentials = text('credentials', coach.credentials || '', 800);
     coach.planName = text('planName', coach.planName || '', 80);
     coach.sportPlanName = text('sportPlanName', coach.sportPlanName || '', 80);
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'planPrice')) {
@@ -1598,6 +1633,43 @@ function mountPlatform(app) {
     });
   });
 
+  function setCoachMarketFlag(req, res, patch) {
+    const ctx = requireAdmin(req, res);
+    if (!ctx) return;
+    const coach = ctx.data.coaches.find((item) => item.id === req.params.id);
+    if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    Object.assign(coach, patch(coach));
+    store.save(ctx.data);
+    res.json({
+      coach: { ...adminCoach(coach), athleteCount: store.athleteCount(ctx.data, coach.id) },
+    });
+  }
+
+  app.post('/api/admin/coaches/:id/approve', (req, res) => {
+    setCoachMarketFlag(req, res, () => ({ approved: true, active: true }));
+  });
+
+  app.post('/api/admin/coaches/:id/unapprove', (req, res) => {
+    setCoachMarketFlag(req, res, () => ({ approved: false, active: false }));
+  });
+
+  app.post('/api/admin/coaches/:id/activate', (req, res) => {
+    const ctx = requireAdmin(req, res);
+    if (!ctx) return;
+    const coach = ctx.data.coaches.find((item) => item.id === req.params.id);
+    if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
+    if (!coachApproved(coach)) return res.status(409).json({ error: 'اول مربی را تأیید کن' });
+    coach.active = true;
+    store.save(ctx.data);
+    res.json({
+      coach: { ...adminCoach(coach), athleteCount: store.athleteCount(ctx.data, coach.id) },
+    });
+  });
+
+  app.post('/api/admin/coaches/:id/deactivate', (req, res) => {
+    setCoachMarketFlag(req, res, () => ({ active: false }));
+  });
+
   function ratingSummary(data) {
     const ratings = Array.isArray(data.feedback?.ratings) ? data.feedback.ratings : [];
     const count = ratings.length;
@@ -1738,6 +1810,8 @@ function mountPlatform(app) {
       email: coach.accountEmail || '',
       athleteCount: store.athleteCount(data, coach.id),
       live: isPlanLive(coach),
+      approved: coachApproved(coach),
+      active: coachActive(coach),
       reviewCount: Array.isArray(coach.reviews) ? coach.reviews.length : 0,
     })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     res.json({

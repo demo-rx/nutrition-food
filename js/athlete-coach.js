@@ -795,7 +795,7 @@
     </section>`;
   }
 
-  function dietCycleHtml(coachId, dietRequest, athletePlan) {
+  function dietCycleHtml(coachId, dietRequest, athletePlan, coach) {
     if (!coachId) return '';
     const cycle = typeof HNP.dietCycle === 'function'
       ? HNP.dietCycle(dietRequest, athletePlan)
@@ -811,8 +811,14 @@
       ? 'خرید برنامه غذایی'
       : 'خرید برنامه غذایی';
     const revision = cycle.key === 'paid' && isDietRevision(athletePlan);
+    const canSell = !coach || (coach.approved !== false && coach.active !== false);
+    const sellNote = coach && coach.approved === false
+      ? '<p class="note">این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد.</p>'
+      : (coach && coach.active === false
+        ? '<p class="note">این مربی الان فعال نیست و سفارش پولی نمی‌گیرد.</p>'
+        : '');
     const nextBtn = cycle.key === 'ready'
-      ? `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>
+      ? `${canSell ? `<button type="button" class="btn btn-primary" id="btn-buy-diet-plan">${esc(buyLabel)}</button>` : sellNote}
       <button type="button" class="btn btn-secondary" id="btn-decline-diet-plan">رد کن</button>`
       : (cycle.key === 'paid'
         ? (revision
@@ -1060,6 +1066,18 @@
   async function buyAssignedDiet() {
     const status = document.getElementById('athlete-plan-status');
     const user = viewer();
+    const coachId = String(user?.coachId || '');
+    try {
+      const coach = window.HNP_COACHES ? await HNP_COACHES.getCoach(coachId) : null;
+      if (coach && (coach.approved === false || coach.active === false)) {
+        showDeskErr(coach.approved === false
+          ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد'
+          : 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد');
+        return;
+      }
+    } catch {
+      /* server still checks */
+    }
     if (!HNP.isPremium()) {
       location.href = 'subscribe.html?next=' + encodeURIComponent('athlete-desk.html?buy=diet');
       return;
@@ -1249,7 +1267,7 @@
         </div>
         <p class="my-coach-progress">${esc(weekLine())}</p>
       </section>
-      ${dietCycleHtml(state.coachId, state.dietRequest, state.athletePlan)}
+      ${dietCycleHtml(state.coachId, state.dietRequest, state.athletePlan, state.coach)}
       <section class="athlete-desk-card">
         <h3>غذای امروز</h3>
         ${dietHtml}

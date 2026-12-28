@@ -1038,6 +1038,20 @@
 .coach-photo.lg { width: 96px; height: 96px; display: block; margin: 0 auto; }
 .coach-photo.lg.letter { font-size: 2rem; }
 .coach-card em { font-style: normal; font-size: 0.82rem; color: var(--green-700); }
+.coach-status {
+  display: inline-flex;
+  align-self: start;
+  margin-top: 0.1rem;
+  padding: 0.08rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.coach-status.is-on { background: #dcfce7; color: #166534; }
+.coach-status.is-off { background: #fee2e2; color: #991b1b; }
+.coach-status.is-pending { background: #fef3c7; color: #92400e; }
+.coach-cred, .coach-services { font-size: 0.8rem; color: #3f3f46; }
+.coach-profile-status { margin: 0.4rem 0 0.2rem; }
 .coach-rate {
   display: inline-flex;
   align-items: center;

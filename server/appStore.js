@@ -39,6 +39,7 @@ const SEED = {
       credentials: 'سابقه مربیگری بدنسازی و تغذیه ورزشی؛ تمرکز روی پروتئین، وعده منظم و بازیابی بعد از تمرین.',
       approved: true,
       active: true,
+      studentCapacity: 0,
       planFile: '/assets/plans/nima-plan.txt',
       planName: 'رژیم پروتئین نیما',
       sportPlanFile: '/assets/plans/nima-sport.txt',
@@ -63,6 +64,7 @@ const SEED = {
       credentials: 'سابقه مربیگری فیتنس و کاهش چربی؛ رژیم متعادل بدون حذف کامل کربوهیدرات.',
       approved: true,
       active: true,
+      studentCapacity: 0,
       planFile: '/assets/plans/sara-plan.txt',
       planName: 'رژیم تعادل سارا',
       sportPlanFile: '/assets/plans/sara-sport.txt',
@@ -102,6 +104,10 @@ function ensureCoachMarketFields(data) {
     }
     if (typeof coach.active !== 'boolean') {
       coach.active = Boolean(coach.approved);
+      changed = true;
+    }
+    if (coach.studentCapacity == null || coach.studentCapacity === '') {
+      coach.studentCapacity = 0;
       changed = true;
     }
   });
@@ -168,6 +174,7 @@ function publicUser(user) {
     admin: isAdmin(user),
     coachDeskId: coachDeskId(user),
     coachId: user.coachId || null,
+    coachRequest: publicCoachRequest(user),
     planTaken: Boolean(user.planTaken),
     ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
     ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
@@ -178,10 +185,41 @@ function publicUser(user) {
   };
 }
 
+function publicCoachRequest(user) {
+  const req = user?.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
+  if (!req || !req.coachId || !req.status) return null;
+  return {
+    coachId: String(req.coachId),
+    status: String(req.status),
+    at: req.at || null,
+    reason: String(req.reason || ''),
+    rejectedAt: req.rejectedAt || null,
+    acceptedAt: req.acceptedAt || null,
+  };
+}
+
 function athleteCount(data, coachId) {
   return Object.values(data.users).filter(
     (user) => user.role !== 'coach' && user.coachId === coachId && user.planTaken
   ).length;
+}
+
+function connectedStudentCount(data, coachId) {
+  return Object.values(data.users || {}).filter(
+    (user) => user.role !== 'coach' && String(user.coachId || '') === String(coachId)
+  ).length;
+}
+
+function studentCapacityOf(coach) {
+  const n = Number(coach?.studentCapacity);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(Math.max(Math.round(n), 1), 500);
+}
+
+function coachHasCapacity(coach, data) {
+  const cap = studentCapacityOf(coach);
+  if (!cap) return true;
+  return connectedStudentCount(data, coach.id) < cap;
 }
 
 function ensureCoachRecord(data, user) {
@@ -207,6 +245,7 @@ function ensureCoachRecord(data, user) {
     credentials: '',
     approved: false,
     active: false,
+    studentCapacity: 0,
     planFile: '',
     planName: '',
     videos: [],
@@ -225,6 +264,10 @@ module.exports = {
   publicUser,
   isAdmin,
   athleteCount,
+  connectedStudentCount,
+  studentCapacityOf,
+  coachHasCapacity,
+  publicCoachRequest,
   ensureCoachRecord,
   ensureCoachMarketFields,
   SEED,

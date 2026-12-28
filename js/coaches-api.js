@@ -94,6 +94,14 @@
     return { ...coach, approved: flags.approved, active: flags.active };
   }
 
+  function applyCapacity(coach) {
+    if (!coach || !isStaticHost() || !window.HNP) return coach;
+    const connectedCount = typeof HNP.connectedStudentCount === 'function' ? HNP.connectedStudentCount(coach.id) : Number(coach.connectedCount || 0);
+    const studentCapacity = typeof HNP.studentCapacityOf === 'function' ? HNP.studentCapacityOf(coach.id) : Number(coach.studentCapacity || 0);
+    const acceptingStudents = typeof HNP.coachHasCapacity === 'function' ? HNP.coachHasCapacity(coach.id) : coach.acceptingStudents !== false;
+    return { ...coach, connectedCount, studentCapacity, acceptingStudents };
+  }
+
   function setCoachMarket(id, patch) {
     const coachId = String(id || '').trim();
     if (!coachId) return null;
@@ -138,7 +146,7 @@
         const response = await fetch(`${apiBase()}/api/coaches`);
         const data = await readJson(response);
         if (response.ok && data?.coaches) {
-          return data.coaches.map(normalizeCoach).filter(Boolean).map(applyMarket);
+          return data.coaches.map(normalizeCoach).filter(Boolean).map(applyMarket).map(applyCapacity);
         }
       } catch {
         /* fall through to static catalog */
@@ -148,7 +156,7 @@
     try {
       const response = await fetch('data/coaches.json');
       const data = await readJson(response);
-      coaches = (data?.coaches || []).map(normalizeCoach).filter(Boolean).map(applyMarket);
+      coaches = (data?.coaches || []).map(normalizeCoach).filter(Boolean).map(applyMarket).map(applyCapacity);
     } catch {
       coaches = [];
     }
@@ -165,7 +173,7 @@
           if (!normalized || seen.has(normalized.id)) return;
           const sameName = coaches.some((item) => String(item.name || '').trim() === String(normalized.name || '').trim());
           if (sameName) return;
-          coaches.push(applyMarket(normalized));
+          coaches.push(applyCapacity(applyMarket(normalized)));
         });
       } catch {
         /* keep the static catalog */
@@ -187,13 +195,13 @@
         if (token) headers.Authorization = 'Bearer ' + token;
         const response = await fetch(`${apiBase()}/api/coaches/${encodeURIComponent(id)}`, { headers });
         const data = await readJson(response);
-        if (response.ok && data?.coach) return applyMarket(normalizeCoach(data.coach));
+        if (response.ok && data?.coach) return applyCapacity(applyMarket(normalizeCoach(data.coach)));
       } catch {
         /* fall through */
       }
     }
     const coaches = await listCoaches();
-    return applyMarket(coaches.find((item) => item.id === id) || null);
+    return applyCapacity(applyMarket(coaches.find((item) => item.id === id) || null));
   }
 
   async function postReview(id, payload) {
@@ -271,8 +279,20 @@
       if (window.HNP && typeof HNP.tookSpecializedDiet === 'function' && HNP.tookSpecializedDiet(coachId)) {
         return { ok: false, error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' };
       }
-      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
-      return { ok: true, static: true };
+      const viewer = (window.HNP && HNP.currentUser()) || {};
+      if (viewer.coachId) return { ok: false, error: 'فقط یک مربی می‌توانی انتخاب کنی' };
+      const pending = window.HNP && typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf(viewer) : viewer.coachRequest;
+      if (pending?.status === 'pending' && String(pending.coachId || '') === coachId) {
+        return { ok: true, static: true, pending: true, already: true };
+      }
+      if (pending?.status === 'pending') {
+        return { ok: false, error: 'یک درخواست اتصال باز داری. اول همان را لغو کن' };
+      }
+      if (window.HNP && typeof HNP.coachHasCapacity === 'function' && !HNP.coachHasCapacity(coachId)) {
+        return { ok: false, error: 'ظرفیت پذیرش شاگرد این مربی پر است' };
+      }
+      if (window.HNP && typeof HNP.requestCoach === 'function') HNP.requestCoach(coachId);
+      return { ok: true, static: true, pending: true };
     }
     try {
       const response = await fetch(`${apiBase()}/api/me/coach/select`, {
@@ -284,15 +304,15 @@
       if (response.ok) {
         if (data?.user && window.HNP && typeof HNP.applyServerUser === 'function') {
           HNP.applyServerUser({ user: data.user, token });
-        } else if (window.HNP && typeof HNP.setMyCoach === 'function') {
-          HNP.setMyCoach(coachId);
+        } else if (window.HNP && typeof HNP.requestCoach === 'function') {
+          HNP.requestCoach(coachId);
         }
-        return { ok: true, user: data?.user || null };
+        return { ok: true, pending: true, user: data?.user || null };
       }
-      return { ok: false, error: data?.error || 'انتخاب ثبت نشد' };
+      return { ok: false, error: data?.error || 'درخواست اتصال ثبت نشد' };
     } catch {
-      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(coachId);
-      return { ok: true, static: true };
+      if (window.HNP && typeof HNP.requestCoach === 'function') HNP.requestCoach(coachId);
+      return { ok: true, static: true, pending: true };
     }
   }
 
@@ -315,7 +335,7 @@
         }
         return { ok: true, user: data?.user || null };
       }
-      return { ok: false, error: data?.error || 'غیرفعال نشد' };
+      return { ok: false, error: data?.error || 'لغو نشد' };
     } catch {
       if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
       return { ok: true, static: true };

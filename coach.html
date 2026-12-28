@@ -139,9 +139,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=special-hold2"></script>
+  <script src="js/account.js?v=us04git"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=coach-us03"></script>
+  <script src="js/coaches-api.js?v=us04git"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -545,6 +545,11 @@
       );
       const selectedHere = ownsThisCoach;
       const otherCoach = Boolean(viewerNow.coachId) && !selectedHere;
+      const coachRequest = (typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf(viewerNow) : viewerNow.coachRequest) || {};
+      const pendingHere = coachRequest.status === 'pending' && String(coachRequest.coachId || '') === String(c.id);
+      const pendingOther = coachRequest.status === 'pending' && coachRequest.coachId && String(coachRequest.coachId) !== String(c.id);
+      const rejectedHere = coachRequest.status === 'rejected' && String(coachRequest.coachId || '') === String(c.id);
+      const capacityFull = c.acceptingStudents === false;
       const pickCard = document.getElementById('pick-card');
       const pickBtn = document.getElementById('pick-coach');
       const clearBtn = document.getElementById('clear-coach');
@@ -558,22 +563,33 @@
       if (canPick) {
         packagePrice.hidden = selectedHere;
         packagePrice.textContent = `پکیج رژیم و برنامه — ${packageLabel}`;
-        pickBtn.hidden = selectedHere || otherCoach;
-        pickBtn.disabled = otherCoach;
+        pickBtn.hidden = selectedHere || otherCoach || pendingHere || pendingOther;
+        pickBtn.disabled = otherCoach || pendingOther || capacityFull;
         pickBtn.textContent = HNP.isPremium()
-          ? 'انتخاب مربی'
-          : 'انتخاب مربی و پرداخت اشتراک';
-        clearBtn.hidden = !selectedHere;
+          ? 'ارسال درخواست اتصال'
+          : 'ارسال درخواست اتصال و پرداخت اشتراک';
+        clearBtn.hidden = !(selectedHere || pendingHere);
+        clearBtn.textContent = pendingHere ? 'لغو درخواست' : 'انصراف';
         const confirmBox = document.getElementById('clear-confirm');
-        if (confirmBox && !selectedHere) confirmBox.hidden = true;
+        if (confirmBox && !(selectedHere || pendingHere)) confirmBox.hidden = true;
         if (selectedHere) {
           pickLead.textContent = specializedHold
-            ? 'این مربی انتخاب شده. درخواست رژیم تخصصی ثبت شده و رژیم عمومی دیگر داده نمی‌شود. فیلم‌ها باز است.'
-            : 'این مربی انتخاب شده. فیلم‌ها باز است. رژیم عمومی جدا خریده می‌شود و برنامه غذایی تا تأیید رژیم تخصصی خالی می‌ماند.';
+            ? 'این مربی پذیرفته. درخواست رژیم تخصصی ثبت شده و رژیم عمومی دیگر داده نمی‌شود. فیلم‌ها باز است.'
+            : 'این مربی پذیرفته. فیلم‌ها باز است. رژیم عمومی جدا خریده می‌شود و برنامه غذایی تا تأیید رژیم تخصصی خالی می‌ماند.';
+        } else if (pendingHere) {
+          pickLead.textContent = 'درخواست اتصال فرستاده شد. تا مربی نپذیرد رابطه شاگردی شروع نمی‌شود. فیلم‌ها بعد از پذیرش باز می‌شوند.';
+        } else if (pendingOther) {
+          pickLead.textContent = 'یک درخواست اتصال باز داری. اول همان را لغو کن تا بتوانی برای این مربی درخواست بفرستی.';
         } else if (otherCoach) {
           pickLead.textContent = 'اول از مربی فعلی انصراف بده تا بتوانی این مربی را انتخاب کنی. تا آن موقع می‌توانی رژیم یا برنامه ورزشی را جدا بخری.';
+        } else if (rejectedHere) {
+          pickLead.textContent = coachRequest.reason
+            ? `درخواست قبلی رد شد. دلیل: ${coachRequest.reason}`
+            : 'درخواست قبلی رد شد. می‌توانی دوباره درخواست بفرستی.';
+        } else if (capacityFull) {
+          pickLead.textContent = 'ظرفیت پذیرش شاگرد این مربی پر است.';
         } else {
-          pickLead.textContent = 'اول کار مربی را ببین. اگر انتخابش کنی فیلم‌ها باز می‌شوند. رژیم عمومی جدا خریده می‌شود و رژیم تخصصی بعد از درخواست، نوشتن مربی، خرید و تأیید وارد برنامه غذایی می‌شود.';
+          pickLead.textContent = 'اول کار مربی را ببین. درخواست اتصال بفرست. بعد از پذیرش مربی فیلم‌ها باز می‌شوند. رژیم عمومی جدا خریده می‌شود و رژیم تخصصی بعد از درخواست، نوشتن مربی، خرید و تأیید وارد برنامه غذایی می‌شود.';
         }
       }
       const canSell = Boolean(c.approved && c.active);
@@ -679,7 +695,7 @@
           ${isMine ? `<p class="note own-live" data-video="url" contenteditable="plaintext-only" dir="ltr">${esc(v.url)}</p>
           <button type="button" class="btn btn-secondary own-video-drop" data-i="${i}">حذف فیلم</button>` : ''}
           ${canWatchVideos && v.url ? `<iframe src="${esc(v.url)}" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe>` : ''}
-          ${!canWatchVideos && !isMine ? '<p class="video-lock">فیلم‌های این مربی بعد از انتخاب مربی باز می‌شود.</p>' : ''}
+          ${!canWatchVideos && !isMine ? '<p class="video-lock">فیلم‌های این مربی بعد از پذیرش درخواست اتصال باز می‌شود.</p>' : ''}
         </div>
       `).join('');
       const videoEmpty = isMine && !(c.videos || []).length
@@ -1070,25 +1086,30 @@
         showCoachPickMsg('انتخاب مربی فقط برای ورزشکار است.');
         return;
       }
-      const mine = String((HNP.currentUser() || {}).coachId || '');
+      const viewer = HNP.currentUser() || {};
+      const mine = String(viewer.coachId || '');
+      const request = (typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf(viewer) : viewer.coachRequest) || {};
       if (mine && mine !== String(id)) {
         showCoachPickMsg('فقط یک مربی می‌توانی انتخاب کنی. اول از مربی فعلی انصراف بده.');
         return;
       }
       if (mine === String(id)) return;
+      if (request.status === 'pending' && String(request.coachId || '') !== String(id)) {
+        showCoachPickMsg('یک درخواست اتصال باز داری. اول همان را لغو کن.');
+        return;
+      }
+      if (request.status === 'pending' && String(request.coachId || '') === String(id)) return;
       if (!HNP.isPremium()) {
         location.href = 'subscribe.html?next=' + encodeURIComponent('coach.html?id=' + id + '&pick=1');
         return;
       }
-      showCoachPickMsg('در حال ثبت انتخاب مربی…');
+      showCoachPickMsg('در حال ثبت درخواست اتصال…');
       const selected = await HNP_COACHES.selectCoach(id, token());
       if (!selected.ok) {
-        showCoachPickMsg(selected.error || 'انتخاب ثبت نشد');
+        showCoachPickMsg(selected.error || 'درخواست اتصال ثبت نشد');
         return;
       }
-      const coach = currentCoach || await HNP_COACHES.getCoach(id);
-      grantPackageFiles(coach);
-      showCoachPickMsg('مربی انتخاب شد. فیلم‌ها باز شد. برنامه غذایی تا تأیید رژیم تخصصی خالی می‌ماند.');
+      showCoachPickMsg('درخواست اتصال فرستاده شد. منتظر پذیرش مربی بمان. فیلم‌ها بعد از پذیرش باز می‌شوند.');
       await load();
     }
     function askClearCoach() {
@@ -1103,7 +1124,9 @@
       const confirmBox = document.getElementById('clear-confirm');
       if (confirmBox) confirmBox.hidden = true;
       const clearBtn = document.getElementById('clear-coach');
-      if (clearBtn && String((HNP.currentUser() || {}).coachId || '') === String(id)) {
+      const viewer = HNP.currentUser() || {};
+      const request = (typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf(viewer) : viewer.coachRequest) || {};
+      if (clearBtn && (String(viewer.coachId || '') === String(id) || (request.status === 'pending' && String(request.coachId || '') === String(id)))) {
         clearBtn.hidden = false;
       }
     }
@@ -1119,7 +1142,7 @@
         showCoachPickMsg(result.error || 'انصراف ثبت نشد');
         return;
       }
-      showCoachPickMsg('انصراف ثبت شد. فیلم‌ها بسته شد. فایل‌هایی که خریدی پیش تو می‌ماند.');
+      showCoachPickMsg('درخواست یا مربی لغو شد. فیلم‌ها بسته شد. فایل‌هایی که خریدی پیش تو می‌ماند.');
       await load();
     }
     document.getElementById('pick-coach').addEventListener('click', pickThisCoach);

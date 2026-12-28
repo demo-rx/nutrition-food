@@ -207,6 +207,9 @@ function publicCoach(coach, data) {
     sportPlanFile: sportLive && coachCanTakePaidOrder(coach) ? coach.sportPlanFile : '',
     sportPlanPrice: normalizePlanPrice(coach.sportPlanPrice ?? 129000),
     athleteCount: store.athleteCount(data, coach.id),
+    connectedCount: store.connectedStudentCount(data, coach.id),
+    studentCapacity: store.studentCapacityOf(coach),
+    acceptingStudents: store.coachHasCapacity(coach, data),
     reviews: publicReviews(coach),
   };
 }
@@ -227,6 +230,9 @@ function ownerCoach(coach, data) {
     sportPlanFile: coach.sportPlanFile || '',
     sportPlanPublished: isSportPlanLive(coach),
     sportPlanPrice: normalizePlanPrice(coach.sportPlanPrice ?? 129000),
+    studentCapacity: store.studentCapacityOf(coach),
+    connectedCount: store.connectedStudentCount(data, coach.id),
+    acceptingStudents: store.coachHasCapacity(coach, data),
   };
 }
 
@@ -642,6 +648,62 @@ function findAthleteById(data, athleteId) {
   return Object.values(data.users || {}).find((user) => user.id === athleteId) || null;
 }
 
+function pendingCoachRequest(user) {
+  const req = user?.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
+  if (!req || req.status !== 'pending' || !req.coachId) return null;
+  return req;
+}
+
+function athleteInitialProfile(user) {
+  const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
+  const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim() || user.name || user.email;
+  return {
+    id: user.id,
+    name,
+    email: user.email,
+    phone: profile.phone || user.phone || '',
+    age: profile.age || '',
+    birthDate: profile.birthDate || '',
+    gender: profile.gender || '',
+    city: profile.city || '',
+    sport: profile.sport || '',
+    goal: profile.goal || '',
+    activity: profile.activity || '',
+    heightCm: profile.heightCm || '',
+    weightKg: profile.weightKg || '',
+    targetWeight: profile.targetWeight || '',
+    experienceYears: profile.experienceYears || '',
+    injuries: profile.injuries || '',
+    diabetes: profile.diabetes === '1',
+    highBp: profile.highBp === '1',
+    highChol: profile.highChol === '1',
+    goalNote: profile.goalNote || '',
+  };
+}
+
+function connectionRequestView(user, coachId) {
+  const req = pendingCoachRequest(user);
+  if (!req || String(req.coachId) !== String(coachId)) return null;
+  return {
+    ...athleteInitialProfile(user),
+    requestedAt: req.at || null,
+  };
+}
+
+function attachAthleteToCoach(user, coachId) {
+  user.coachId = coachId;
+  const owned = user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {};
+  user.ownedSport = { ...owned, [coachId]: true };
+  const prev = user.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : {};
+  user.coachRequest = {
+    coachId,
+    status: 'accepted',
+    at: prev.at || Date.now(),
+    acceptedAt: Date.now(),
+    reason: '',
+  };
+}
+
 function athleteReview(user, dates, focusKey) {
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
   const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim() || user.name || user.email;
@@ -903,14 +965,27 @@ function mountPlatform(app) {
     if (ctx.user.coachId) {
       return res.status(409).json({ error: 'فقط یک مربی می‌توانی انتخاب کنی' });
     }
+    const pending = pendingCoachRequest(ctx.user);
     const coachId = String(req.body.coachId || '');
     const coach = (ctx.data.coaches || []).find((c) => c.id === coachId);
     if (!coach) return res.status(404).json({ error: 'مربی پیدا نشد' });
-    ctx.user.coachId = coachId;
-    const owned = ctx.user.ownedSport && typeof ctx.user.ownedSport === 'object' ? ctx.user.ownedSport : {};
-    ctx.user.ownedSport = { ...owned, [coachId]: true };
+    if (pending && pending.coachId === coachId) {
+      return res.json({ user: store.publicUser(ctx.user), pending: true, already: true });
+    }
+    if (pending) {
+      return res.status(409).json({ error: 'یک درخواست اتصال باز داری. اول همان را لغو کن' });
+    }
+    if (!store.coachHasCapacity(coach, ctx.data)) {
+      return res.status(409).json({ error: 'ظرفیت پذیرش شاگرد این مربی پر است' });
+    }
+    ctx.user.coachRequest = {
+      coachId,
+      status: 'pending',
+      at: Date.now(),
+      reason: '',
+    };
     store.save(ctx.data);
-    res.json({ user: store.publicUser(ctx.user) });
+    res.json({ user: store.publicUser(ctx.user), pending: true });
   });
 
   app.post('/api/me/coach/clear', (req, res) => {
@@ -920,7 +995,11 @@ function mountPlatform(app) {
       return res.status(403).json({ error: 'فقط ورزشکار می‌تواند مربی را غیرفعال کند' });
     }
     const prevCoachId = String(ctx.user.coachId || '');
+    const pending = pendingCoachRequest(ctx.user);
     ctx.user.coachId = null;
+    if (pending || (ctx.user.coachRequest && ctx.user.coachRequest.status === 'rejected')) {
+      ctx.user.coachRequest = null;
+    }
     if (prevCoachId && ctx.user.dietRequests && typeof ctx.user.dietRequests === 'object') {
       delete ctx.user.dietRequests[prevCoachId];
     }
@@ -1075,6 +1154,10 @@ function mountPlatform(app) {
     const note = latestCoachNote(ctx.user, coachId);
     const dietRequest = coachId ? expireDietRequest(ctx.user, coachId) : null;
     if (coachId) store.save(ctx.data);
+    const request = store.publicCoachRequest(ctx.user);
+    const requestCoach = request?.coachId
+      ? (ctx.data.coaches || []).find((item) => item.id === request.coachId) || null
+      : null;
     res.json({
       coach: coach ? publicCoach(coach, ctx.data) : null,
       note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || '' } : null,
@@ -1082,6 +1165,8 @@ function mountPlatform(app) {
       weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [],
       athletePlan: coachId ? assignedPlanView(athletePlanOf(ctx.user, coachId)) : null,
       dietRequest,
+      coachRequest: request,
+      requestCoach: requestCoach ? publicCoach(requestCoach, ctx.data) : null,
     });
   });
 
@@ -1366,14 +1451,116 @@ function mountPlatform(app) {
       .filter((user) => user.role !== 'coach' && user.coachId === coach.id)
       .map((user) => athleteReview(user, dates, focusKey))
       .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    const connectionRequests = Object.values(ctx.data.users)
+      .filter((user) => user.role !== 'coach' && !user.coachId)
+      .map((user) => connectionRequestView(user, coach.id))
+      .filter(Boolean)
+      .sort((a, b) => Number(b.requestedAt || 0) - Number(a.requestedAt || 0));
     store.save(ctx.data);
     res.json({
-      coach: { id: coach.id, name: coach.name, photo: coach.photo || '' },
+      coach: {
+        id: coach.id,
+        name: coach.name,
+        photo: coach.photo || '',
+        studentCapacity: store.studentCapacityOf(coach),
+        connectedCount: store.connectedStudentCount(ctx.data, coach.id),
+        acceptingStudents: store.coachHasCapacity(coach, ctx.data),
+      },
       coaches: isAdmin ? allowed.map((item) => ({ id: item.id, name: item.name })) : [],
       admin: isAdmin,
       dates,
       athletes,
+      connectionRequests,
     });
+  });
+
+  app.post('/api/coach/capacity', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const requested = String(req.body?.coachId || '');
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === requested) || allowed[0])
+      : allowed[0];
+    const raw = req.body?.studentCapacity;
+    const n = Number(raw);
+    if (raw === '' || raw == null || n === 0) {
+      coach.studentCapacity = 0;
+    } else if (!Number.isFinite(n) || n < 1 || n > 500) {
+      return res.status(400).json({ error: 'ظرفیت را عدد بین ۱ تا ۵۰۰ بنویس، یا خالی بگذار تا سقف نداشته باشد' });
+    } else {
+      const next = Math.round(n);
+      const current = store.connectedStudentCount(ctx.data, coach.id);
+      if (next < current) {
+        return res.status(409).json({ error: `ظرفیت نمی‌تواند از تعداد شاگرد فعلی (${current}) کمتر باشد` });
+      }
+      coach.studentCapacity = next;
+    }
+    store.save(ctx.data);
+    res.json({
+      studentCapacity: store.studentCapacityOf(coach),
+      connectedCount: store.connectedStudentCount(ctx.data, coach.id),
+      acceptingStudents: store.coachHasCapacity(coach, ctx.data),
+    });
+  });
+
+  app.post('/api/coach/connection-accept', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === pendingCoachRequest(athlete)?.coachId) || allowed[0])
+      : allowed[0];
+    const pending = pendingCoachRequest(athlete);
+    if (!pending || pending.coachId !== coach.id) {
+      return res.status(403).json({ error: 'این درخواست مال تو نیست' });
+    }
+    if (athlete.coachId) {
+      return res.status(409).json({ error: 'این ورزشکار الان مربی دیگری دارد' });
+    }
+    if (!store.coachHasCapacity(coach, ctx.data)) {
+      return res.status(409).json({ error: 'ظرفیت پذیرش شاگرد پر است. اول ظرفیت را بیشتر کن' });
+    }
+    attachAthleteToCoach(athlete, coach.id);
+    store.save(ctx.data);
+    res.json({
+      ok: true,
+      connectedCount: store.connectedStudentCount(ctx.data, coach.id),
+      studentCapacity: store.studentCapacityOf(coach),
+    });
+  });
+
+  app.post('/api/coach/connection-reject', (req, res) => {
+    const ctx = authUser(req);
+    if (!ctx) return res.status(401).json({ error: 'وارد شو' });
+    const allowed = coachesForViewer(ctx.user, ctx.data);
+    if (!allowed.length) return res.status(403).json({ error: 'این صفحه فقط برای مربی یا ادمین است' });
+    const athlete = findAthleteById(ctx.data, String(req.body?.athleteId || ''));
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار پیدا نشد' });
+    const coach = store.isAdmin(ctx.user)
+      ? (allowed.find((item) => item.id === pendingCoachRequest(athlete)?.coachId) || allowed[0])
+      : allowed[0];
+    const pending = pendingCoachRequest(athlete);
+    if (!pending || pending.coachId !== coach.id) {
+      return res.status(403).json({ error: 'این درخواست مال تو نیست' });
+    }
+    const reason = String(req.body?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (reason.length < 3) {
+      return res.status(400).json({ error: 'دلیل رد درخواست را بنویس' });
+    }
+    athlete.coachRequest = {
+      coachId: coach.id,
+      status: 'rejected',
+      at: pending.at || Date.now(),
+      rejectedAt: Date.now(),
+      reason,
+    };
+    store.save(ctx.data);
+    res.json({ ok: true });
   });
 
   app.get('/api/ads', (_req, res) => {

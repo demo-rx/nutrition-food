@@ -6,11 +6,11 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=desk-biz1">
+  <link rel="stylesheet" href="css/platform.css?v=us04e">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="coach-desk">
   <div class="app-shell">
     <header class="bmi-like">
       <a href="index.html" class="back">بازگشت</a>
@@ -18,16 +18,19 @@
       <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <main class="pad">
-      <p class="note" id="desk-hint">میز کار مدیریت شاگردها، درخواست رژیم و پیگیری روزانه است.</p>
+      <p class="note" id="desk-hint">میز کار مدیریت شاگردها، درخواست اتصال، درخواست رژیم و پیگیری روزانه است.</p>
       <div id="desk-kpis" class="desk-kpis"></div>
       <label class="lookup" id="coach-field" hidden>مربی
         <input id="coach-lookup" type="search" placeholder="نام مربی را بنویس" autocomplete="off">
         <div id="coach-menu" class="lookup-menu" hidden></div>
       </label>
-      <label class="lookup">ورزشکار
-        <input id="athlete-lookup" type="search" placeholder="نام ورزشکار را بنویس" autocomplete="off">
-        <div id="athlete-menu" class="lookup-menu" hidden></div>
-      </label>
+      <div id="desk-requests"></div>
+      <div id="desk-lookup-park" hidden>
+        <label class="lookup" id="athlete-field">جستجوی شاگرد
+          <input id="athlete-lookup" type="search" placeholder="نام ورزشکار را بنویس" autocomplete="off">
+          <div id="athlete-menu" class="lookup-menu" hidden></div>
+        </label>
+      </div>
       <p id="err" class="error-message" hidden></p>
       <div id="list"></div>
       <div id="desk-report" hidden>
@@ -54,8 +57,8 @@
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=special-hold2"></script>
-  <script src="js/athlete-coach.js?v=diet-cycle2"></script>
+  <script src="js/account.js?v=us04git"></script>
+  <script src="js/athlete-coach.js?v=us04git"></script>
   <script>
     const STATUS = {
       followed: 'مطابق برنامه',
@@ -89,6 +92,7 @@
     let athleteId = '';
     let review = null;
     let rosterFilter = '';
+    let openRequestId = '';
 
     function toPersianDigits(num) {
       return String(num).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)]);
@@ -246,15 +250,306 @@
       } else {
         coachField.hidden = true;
         hint.textContent = athletes.length
-          ? 'از کارت‌ها فیلتر کن، بعد شاگرد را برای نوشتن برنامه یا پیگیری باز کن.'
-          : 'هنوز شاگرد فعالی نداری. وقتی ورزشکار تو را انتخاب کند اینجا می‌آید.';
+          ? 'یک کارت را انتخاب کن تا فهرست همان کار در کارت پایین بیاید.'
+          : 'هنوز شاگرد فعالی نداری. کارت درخواست اتصال را ببین و شاگرد جدید را بپذیر یا رد کن.';
       }
       if (document.activeElement !== athleteInput) athleteInput.value = athlete ? athlete.name : '';
       const report = document.getElementById('desk-report');
       if (report) report.hidden = !athleteId;
+      ensureDeskFilter();
       paintKpis();
+      paintConnectionRequests();
       paintCalendar();
       paintAthletes();
+    }
+    function ensureDeskFilter() {
+      if (rosterFilter) return;
+      rosterFilter = (review?.connectionRequests || []).length ? 'connect' : 'active';
+    }
+    function deskWorkMeta() {
+      return {
+        active: { title: 'شاگردهای فعال', empty: 'شاگرد فعالی در این فهرست نیست.' },
+        connect: { title: 'درخواست‌های اتصال جدید', empty: 'درخواست اتصال تازه‌ای نیست.' },
+        new: { title: 'درخواست رژیم', empty: 'درخواست رژیم تازه‌ای نیست.' },
+        delivery: { title: 'برنامه در انتظار تحویل', empty: 'برنامه‌ای در انتظار تحویل نیست.' },
+        follow: { title: 'شاگرد نیازمند پیگیری', empty: 'شاگرد نیازمند پیگیری نیست.' },
+      }[rosterFilter] || { title: 'فهرست کار', empty: 'یک کارت را از بالا انتخاب کن.' };
+    }
+    function parkAthleteLookup() {
+      const field = document.getElementById('athlete-field');
+      const park = document.getElementById('desk-lookup-park');
+      if (field && park && field.parentElement !== park) park.appendChild(field);
+    }
+    function placeAthleteLookup() {
+      const field = document.getElementById('athlete-field');
+      const slot = document.getElementById('desk-student-tools');
+      if (!field) return;
+      if (rosterFilter && rosterFilter !== 'connect' && slot) {
+        slot.appendChild(field);
+        field.hidden = false;
+        return;
+      }
+      parkAthleteLookup();
+      field.hidden = true;
+    }
+    function genderLabel(value) {
+      const key = String(value || '').trim();
+      if (key === 'male' || key === 'مرد' || key === 'آقا') return 'مرد';
+      if (key === 'female' || key === 'زن' || key === 'خانم') return 'زن';
+      return key;
+    }
+    function profileBits(item) {
+      const health = [
+        item.diabetes ? 'دیابت' : '',
+        item.highBp ? 'فشار خون' : '',
+        item.highChol ? 'کلسترول' : '',
+      ].filter(Boolean).join('، ');
+      return [
+        ['نام', item.name],
+        ['ایمیل', item.email],
+        ['تلفن', item.phone],
+        ['سن', item.age],
+        ['جنسیت', genderLabel(item.gender)],
+        ['شهر', item.city],
+        ['ورزش', item.sport],
+        ['هدف', item.goal],
+        ['سطح فعالیت', item.activity],
+        ['قد', item.heightCm ? `${toPersianDigits(item.heightCm)} سانتی‌متر` : ''],
+        ['وزن', item.weightKg ? `${toPersianDigits(item.weightKg)} کیلو` : ''],
+        ['وزن هدف', item.targetWeight ? `${toPersianDigits(item.targetWeight)} کیلو` : ''],
+        ['سابقه تمرین', item.experienceYears],
+        ['آسیب', item.injuries],
+        ['وضعیت سلامت', health],
+        ['توضیح هدف', item.goalNote],
+      ].filter((row) => String(row[1] || '').trim());
+    }
+    function capacityHtml() {
+      const coach = review?.coach || {};
+      const cap = Number(coach.studentCapacity || 0);
+      const current = Number(coach.connectedCount || (review?.athletes || []).length || 0);
+      return `
+        <section class="price-card desk-capacity" id="desk-capacity">
+          <h3>ظرفیت پذیرش شاگرد</h3>
+          <p class="note">الان ${toPersianDigits(current)} شاگرد فعال داری. ${cap ? `سقف پذیرش ${toPersianDigits(cap)} نفر است.` : 'سقف پذیرش هنوز گذاشته نشده.'}</p>
+          <div class="desk-capacity-row">
+            <label class="desk-field">سقف شاگرد
+              <input id="capacity-input" type="number" min="0" max="500" inputmode="numeric" value="${cap || ''}" placeholder="بدون سقف">
+            </label>
+            <button type="button" class="btn btn-secondary" id="btn-save-capacity">ذخیره ظرفیت</button>
+          </div>
+          <p class="note" id="capacity-status" hidden></p>
+        </section>`;
+    }
+    function bindCapacity() {
+      const saveBtn = document.getElementById('btn-save-capacity');
+      if (saveBtn) saveBtn.addEventListener('click', saveCapacity);
+    }
+    function requestSummary(item) {
+      return [item.sport, item.city, item.goal].filter((value) => String(value || '').trim()).join(' · ')
+        || 'برای دیدن پروفایل و تصمیم، این درخواست را باز کن';
+    }
+    function rosterHtml(athletes) {
+      return `<div class="desk-roster">${athletes.map((item) => {
+        const flags = item.flags || {};
+        const cycleKey = flags.dietCycle || (typeof HNP.dietCycle === 'function' ? HNP.dietCycle(item.dietRequest, item.athletePlan).key : '');
+        const cycleBits = {
+          requested: 'درخواست ارسال شد',
+          seen: 'مربی دید',
+          preparing: 'در حال آماده‌سازی',
+          ready: 'برنامه آماده · پرداخت نشده',
+          paid: 'پرداخت موفق',
+          accepted: 'برنامه تأیید شد',
+          declined: 'درخواست رد شد',
+          expired: 'منقضی شده',
+        };
+        const bits = [
+          cycleBits[cycleKey] || (flags.dietRequested ? 'درخواست رژیم تخصصی' : ''),
+          flags.loggedToday ? 'امروز ثبت کرده' : 'امروز ثبت نکرده',
+          flags.weightGap ? 'وزن با هدف فاصله دارد' : '',
+          flags.unanswered ? 'پیام بی‌جواب' : '',
+        ].filter(Boolean).join(' · ');
+        return `<button type="button" class="desk-roster-item${item.id === athleteId ? ' is-on' : ''}" data-athlete="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${esc(bits)}</span></button>`;
+      }).join('')}</div>`;
+    }
+    function bindRoster() {
+      document.querySelectorAll('#desk-work-card [data-athlete]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          athleteId = btn.dataset.athlete;
+          const picked = (review?.athletes || []).find((item) => item.id === athleteId);
+          const input = document.getElementById('athlete-lookup');
+          if (input && picked) input.value = picked.name;
+          paintCalendar();
+          markDietSeen(picked).finally(() => {
+            paintConnectionRequests();
+            paintAthletes();
+          });
+        });
+      });
+    }
+    function connectionRequestsHtml() {
+      const requests = review?.connectionRequests || [];
+      if (!requests.some((item) => item.id === openRequestId)) openRequestId = '';
+      if (!requests.length) return `<p class="note">${deskWorkMeta().empty}</p>`;
+      return `<p class="note">${toPersianDigits(requests.length)} ورزشکار منتظر پذیرش تو هستند. هر نفر را باز کن، پروفایل را ببین، بعد بپذیر یا با دلیل رد کن.</p>
+        <div class="desk-request-list">
+        ${requests.map((item) => {
+          const open = item.id === openRequestId;
+          return `
+          <article class="desk-request-item${open ? ' is-open' : ''}" data-request="${esc(item.id)}">
+            <button type="button" class="desk-request-row" data-open-request="${esc(item.id)}" aria-expanded="${open ? 'true' : 'false'}">
+              <span>
+                <strong>${esc(item.name)}</strong>
+                <span>${esc(requestSummary(item))}</span>
+              </span>
+              <span class="desk-request-toggle">${open ? 'بستن' : 'بررسی'}</span>
+            </button>
+            <div class="desk-request-body"${open ? '' : ' hidden'}>
+              <div class="desk-profile-grid">
+                ${profileBits(item).map((row) => `<div><span>${esc(row[0])}</span><strong>${esc(row[1])}</strong></div>`).join('') || '<p class="note">پروفایل اولیه هنوز کامل نشده. نام و ایمیل همین درخواست کافی است تا تصمیم بگیری.</p>'}
+              </div>
+              <label class="desk-field">دلیل رد درخواست
+                <textarea data-reject-reason="${esc(item.id)}" maxlength="400" placeholder="مثلاً ظرفیت این ماه پر است یا هدف ورزشکار با تخصص من یکی نیست"></textarea>
+              </label>
+              <div class="desk-request-actions">
+                <button type="button" class="btn btn-primary" data-accept="${esc(item.id)}">پذیرش شاگرد</button>
+                <button type="button" class="btn btn-secondary" data-reject="${esc(item.id)}">رد درخواست</button>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}
+        </div>
+        <p class="note" id="request-status" hidden></p>`;
+    }
+    function studentWorkHtml() {
+      const athletes = filteredAthletes(review?.athletes || []);
+      if (!athletes.length) return `<div id="desk-student-tools"></div><p class="note">${deskWorkMeta().empty}</p>`;
+      return `<div id="desk-student-tools"></div>${rosterHtml(athletes)}`;
+    }
+    function paintConnectionRequests() {
+      const box = document.getElementById('desk-requests');
+      if (!box) return;
+      parkAthleteLookup();
+      const meta = deskWorkMeta();
+      const body = rosterFilter === 'connect' ? connectionRequestsHtml() : studentWorkHtml();
+      box.innerHTML = `${capacityHtml()}<section class="price-card desk-request-card" id="desk-work-card">
+        <h3>${meta.title}</h3>
+        ${body}
+      </section>`;
+      bindCapacity();
+      placeAthleteLookup();
+      box.querySelectorAll('[data-open-request]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openRequestId = openRequestId === btn.dataset.openRequest ? '' : btn.dataset.openRequest;
+          paintConnectionRequests();
+        });
+      });
+      box.querySelectorAll('[data-accept]').forEach((btn) => {
+        btn.addEventListener('click', () => decideConnection(btn.dataset.accept, true));
+      });
+      box.querySelectorAll('[data-reject]').forEach((btn) => {
+        btn.addEventListener('click', () => decideConnection(btn.dataset.reject, false));
+      });
+      bindRoster();
+    }
+    async function saveCapacity() {
+      const status = document.getElementById('capacity-status');
+      const raw = String(document.getElementById('capacity-input')?.value || '').trim();
+      const studentCapacity = raw === '' ? 0 : Number(raw);
+      if (isStaticHost() || !token()) {
+        const saved = typeof HNP.setCoachCapacity === 'function'
+          ? HNP.setCoachCapacity(coachId || review?.coach?.id || '', studentCapacity)
+          : { ok: false, error: 'ظرفیت ذخیره نشد' };
+        if (!saved.ok) {
+          showErr(saved.error || 'ظرفیت ذخیره نشد');
+          return;
+        }
+        showErr('');
+        if (review?.coach) {
+          review.coach.studentCapacity = saved.studentCapacity;
+          review.coach.connectedCount = saved.connectedCount;
+          review.coach.acceptingStudents = saved.acceptingStudents;
+        }
+        paintConnectionRequests();
+        const again = document.getElementById('capacity-status');
+        if (again) {
+          again.hidden = false;
+          again.textContent = saved.studentCapacity
+            ? `ظرفیت روی ${toPersianDigits(saved.studentCapacity)} شاگرد ذخیره شد.`
+            : 'سقف برداشته شد. پذیرش شاگرد محدود نیست.';
+        }
+        return;
+      }
+      const res = await fetch('/api/coach/capacity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify({ coachId: coachId || review?.coach?.id || '', studentCapacity }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'ظرفیت ذخیره نشد');
+        return;
+      }
+      showErr('');
+      if (review?.coach) {
+        review.coach.studentCapacity = data.studentCapacity;
+        review.coach.connectedCount = data.connectedCount;
+        review.coach.acceptingStudents = data.acceptingStudents;
+      }
+      if (status) {
+        status.hidden = false;
+        status.textContent = data.studentCapacity
+          ? `ظرفیت روی ${toPersianDigits(data.studentCapacity)} شاگرد ذخیره شد.`
+          : 'سقف برداشته شد. پذیرش شاگرد محدود نیست.';
+      }
+      paintConnectionRequests();
+      const again = document.getElementById('capacity-status');
+      if (again) {
+        again.hidden = false;
+        again.textContent = data.studentCapacity
+          ? `ظرفیت روی ${toPersianDigits(data.studentCapacity)} شاگرد ذخیره شد.`
+          : 'سقف برداشته شد. پذیرش شاگرد محدود نیست.';
+      }
+    }
+    async function decideConnection(athleteIdValue, accept) {
+      const status = document.getElementById('request-status');
+      const reason = String(document.querySelector(`[data-reject-reason="${athleteIdValue}"]`)?.value || '').trim();
+      if (!accept && reason.length < 3) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'برای رد درخواست، دلیل را بنویس.';
+        }
+        return;
+      }
+      if (isStaticHost() || !token()) {
+        const deskIds = [coachId, review?.coach?.id].filter(Boolean);
+        const result = accept
+          ? (typeof HNP.acceptCoachRequest === 'function' ? HNP.acceptCoachRequest(athleteIdValue, deskIds) : { ok: false, error: 'پذیرش انجام نشد' })
+          : (typeof HNP.rejectCoachRequest === 'function' ? HNP.rejectCoachRequest(athleteIdValue, deskIds, reason) : { ok: false, error: 'رد درخواست انجام نشد' });
+        if (!result.ok) {
+          if (status) {
+            status.hidden = false;
+            status.textContent = result.error || (accept ? 'پذیرش انجام نشد' : 'رد درخواست انجام نشد');
+          }
+          return;
+        }
+        showErr('');
+        openRequestId = '';
+        await load();
+        return;
+      }
+      const res = await fetch(accept ? '/api/coach/connection-accept' : '/api/coach/connection-reject', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify(accept ? { athleteId: athleteIdValue } : { athleteId: athleteIdValue, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || (accept ? 'پذیرش انجام نشد' : 'رد درخواست انجام نشد'));
+        return;
+      }
+      showErr('');
+      openRequestId = '';
+      await load();
     }
     function athleteCycleKey(athlete) {
       const flags = athlete?.flags || {};
@@ -287,7 +582,8 @@
       const counts = deskCounts(review?.athletes || []);
       const cards = [
         { id: 'active', value: counts.active, label: 'شاگرد فعال' },
-        { id: 'new', value: counts.fresh, label: 'درخواست جدید' },
+        { id: 'connect', value: (review?.connectionRequests || []).length, label: 'درخواست اتصال' },
+        { id: 'new', value: counts.fresh, label: 'درخواست رژیم' },
         { id: 'delivery', value: counts.delivery, label: 'برنامه در انتظار تحویل' },
         { id: 'follow', value: counts.follow, label: 'شاگرد نیازمند پیگیری' },
       ];
@@ -299,9 +595,11 @@
       `).join('');
       box.querySelectorAll('[data-kpi]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          rosterFilter = rosterFilter === btn.dataset.kpi ? '' : btn.dataset.kpi;
-          athleteId = '';
+          rosterFilter = btn.dataset.kpi;
+          if (rosterFilter === 'connect') athleteId = '';
+          else if (athleteId && !filteredAthletes(review?.athletes || []).some((item) => item.id === athleteId)) athleteId = '';
           paintDeskChrome(review || { athletes: [] });
+          document.getElementById('desk-work-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       });
     }
@@ -309,6 +607,7 @@
       if (rosterFilter === 'new') return athletes.filter((item) => athleteCycleKey(item) === 'requested');
       if (rosterFilter === 'delivery') return athletes.filter((item) => ['seen', 'preparing'].includes(athleteCycleKey(item)));
       if (rosterFilter === 'follow') return athletes.filter((item) => athleteNeedsFollowup(item));
+      if (rosterFilter === 'connect') return [];
       return athletes;
     }
     function esc(value) {
@@ -562,50 +861,13 @@
     }
     function paintAthletes() {
       const list = document.getElementById('list');
-      const athletes = filteredAthletes(review?.athletes || []);
-      if (!(review?.athletes || []).length) {
-        list.innerHTML = '<p class="note">هنوز شاگرد فعالی نداری.</p>';
+      if (!list) return;
+      if (rosterFilter === 'connect' || !athleteId) {
+        list.innerHTML = '';
         return;
       }
-      if (!athletes.length) {
-        list.innerHTML = '<p class="note">در این فیلتر شاگردی نیست.</p>';
-        return;
-      }
-      const athlete = athletes.find((item) => item.id === athleteId);
-      const roster = `<div class="desk-roster">${athletes.map((item) => {
-        const flags = item.flags || {};
-        const cycleKey = flags.dietCycle || (typeof HNP.dietCycle === 'function' ? HNP.dietCycle(item.dietRequest, item.athletePlan).key : '');
-        const cycleBits = {
-          requested: 'درخواست ارسال شد',
-          seen: 'مربی دید',
-          preparing: 'در حال آماده‌سازی',
-          ready: 'برنامه آماده · پرداخت نشده',
-          paid: 'پرداخت موفق',
-          accepted: 'برنامه تأیید شد',
-          declined: 'درخواست رد شد',
-          expired: 'منقضی شده',
-        };
-        const bits = [
-          cycleBits[cycleKey] || (flags.dietRequested ? 'درخواست رژیم تخصصی' : ''),
-          flags.loggedToday ? 'امروز ثبت کرده' : 'امروز ثبت نکرده',
-          flags.weightGap ? 'وزن با هدف فاصله دارد' : '',
-          flags.unanswered ? 'پیام بی‌جواب' : '',
-        ].filter(Boolean).join(' · ');
-        return `<button type="button" class="desk-roster-item${item.id === athleteId ? ' is-on' : ''}" data-athlete="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${esc(bits)}</span></button>`;
-      }).join('')}</div>`;
-      list.innerHTML = roster + (athlete
-        ? athleteHtml(athlete)
-        : '<p class="note">یک ورزشکار را از فهرست انتخاب کن.</p>');
-      list.querySelectorAll('[data-athlete]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          athleteId = btn.dataset.athlete;
-          const picked = athletes.find((item) => item.id === athleteId);
-          const input = document.getElementById('athlete-lookup');
-          if (input && picked) input.value = picked.name;
-          paintCalendar();
-          markDietSeen(picked).finally(() => paintAthletes());
-        });
-      });
+      const athlete = (review?.athletes || []).find((item) => item.id === athleteId);
+      list.innerHTML = athlete ? athleteHtml(athlete) : '';
       const prepareBtn = document.getElementById('btn-diet-prepare');
       if (prepareBtn) prepareBtn.addEventListener('click', () => updateDietRequest('preparing'));
       const declineBtn = document.getElementById('btn-diet-decline');
@@ -1076,10 +1338,20 @@
         if (viewer.coachDeskId) deskIds.push(viewer.coachDeskId);
         coachId = deskId || coachId;
         const athletes = typeof HNP.coachAthletes === 'function' ? HNP.coachAthletes(deskIds) : [];
+        const connectionRequests = typeof HNP.coachConnectionRequests === 'function' ? HNP.coachConnectionRequests(deskIds) : [];
+        const studentCapacity = typeof HNP.studentCapacityOf === 'function' ? HNP.studentCapacityOf(coachId) : 0;
+        const connectedCount = typeof HNP.connectedStudentCount === 'function' ? HNP.connectedStudentCount(deskIds) : athletes.length;
         review = {
-          coach: { id: coachId, name: coachName },
+          coach: {
+            id: coachId,
+            name: coachName,
+            studentCapacity,
+            connectedCount,
+            acceptingStudents: typeof HNP.coachHasCapacity === 'function' ? HNP.coachHasCapacity(coachId) : true,
+          },
           coaches: [],
           athletes: athletes.map((item) => ({ ...item, athletePlan: assignedPlanView(item.athletePlan) })),
+          connectionRequests,
           admin: false,
           staticHost: true,
         };
@@ -1144,7 +1416,7 @@
     bindLookup(
       document.getElementById('athlete-lookup'),
       document.getElementById('athlete-menu'),
-      () => review?.athletes || [],
+      () => filteredAthletes(review?.athletes || []),
       (picked) => {
         athleteId = picked.id;
         paintCalendar();

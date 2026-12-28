@@ -118,7 +118,7 @@
   }
 
   async function loadFollowup() {
-    const user = viewer();
+    let user = viewer();
     if (!user || user.role === 'coach' || user.coachDeskId && user.role !== 'athlete') {
       return { user, coach: null, note: null, coachId: '' };
     }
@@ -127,9 +127,17 @@
     let thread = [];
     let athletePlan = null;
     let dietRequest = null;
-    const coachId = String(user.coachId || '');
+    let coachRequest = user.coachRequest || null;
+    let requestCoach = null;
     if (user.token && !isStaticHost()) {
       try {
+        const meRes = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + user.token } });
+        const me = await readJson(meRes);
+        if (meRes.ok && me?.user && typeof HNP.applyServerUser === 'function') {
+          HNP.applyServerUser({ user: me.user, token: user.token });
+          user = viewer() || user;
+          coachRequest = user.coachRequest || me.user.coachRequest || null;
+        }
         const res = await fetch('/api/me/followup', {
           headers: { Authorization: 'Bearer ' + user.token },
         });
@@ -140,12 +148,15 @@
           thread = Array.isArray(data.thread) ? data.thread : [];
           athletePlan = data.athletePlan || null;
           dietRequest = data.dietRequest || null;
+          coachRequest = data.coachRequest || coachRequest;
+          requestCoach = data.requestCoach || null;
           if (Array.isArray(data.weights) && data.weights.length) writeWeightLog(data.weights);
         }
       } catch {
         /* local fallback */
       }
     }
+    const coachId = String(user.coachId || '');
     if (coachId && typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
     if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
     if (!athletePlan && coachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(coachId);
@@ -161,6 +172,7 @@
     }
     if (coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId) || dietRequest;
     if (!coach && coachId) coach = await loadCoach(coachId);
+    if (!requestCoach && coachRequest?.coachId) requestCoach = await loadCoach(coachRequest.coachId);
     if (!note && coachId) note = localNote(coachId, athleteIdOf(user));
     if (note && coachId) {
       saveLocalNote(coachId, athleteIdOf(user), {
@@ -174,7 +186,7 @@
     if (coachId && (athletePlan?.dietBought || athletePlan?.dietStatus === 'accepted') && typeof HNP.markSpecializedDiet === 'function') {
       HNP.markSpecializedDiet(coachId);
     }
-    return { user, coach, note, coachId, thread, athletePlan, dietRequest };
+    return { user, coach, note, coachId, thread, athletePlan, dietRequest, coachRequest, requestCoach };
   }
 
   function specializedTaken(state) {
@@ -1225,15 +1237,25 @@
     }
     const state = await loadFollowup();
     if (!state.coachId) {
+      const req = state.coachRequest || {};
+      const pending = req.status === 'pending';
+      const rejected = req.status === 'rejected';
+      const coachName = state.requestCoach?.name || '';
+      const lead = pending
+        ? `درخواست اتصال برای ${coachName || 'مربی'} فرستاده شد. منتظر پذیرش مربی بمان.`
+        : (rejected
+          ? `درخواست اتصال رد شد.${req.reason ? ` دلیل: ${req.reason}` : ''} می‌توانی مربی دیگری انتخاب کنی یا دوباره درخواست بدهی.`
+          : 'هنوز مربی انتخاب نکردی. صفحه مربی را ببین و اگر خواستی درخواست اتصال بفرست.');
       box.innerHTML = `
         <section class="athlete-desk-card">
           <div class="my-coach-head">
             <div>
-              <p>هنوز مربی انتخاب نکردی. صفحه مربی را ببین و اگر خواستی انتخاب کن.</p>
+              <p>${esc(lead)}</p>
             </div>
           </div>
           <div class="my-coach-actions">
             <a class="btn btn-secondary" href="coaches.html">دیدن مربی‌ها</a>
+            ${pending && req.coachId ? `<a class="btn btn-secondary" href="coach.html?id=${encodeURIComponent(req.coachId)}">صفحه همین مربی</a>` : ''}
           </div>
         </section>
         ${userCardsHtml('', null)}

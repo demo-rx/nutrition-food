@@ -8,6 +8,7 @@ const HNP = (() => {
   const PLAN_KEY = 'hnp-coach-plan';
   const WEEK_TEMPLATE_KEY = 'hnp-coach-week';
   const ROLE_KEY = 'hnp-role';
+  const CAPACITY_KEY = 'hnp-coach-capacity';
 
   const SLOT_ORDER = ['breakfast', 'snackAm', 'lunch', 'snackPm', 'dinner', 'snackNight'];
 
@@ -86,7 +87,7 @@ const HNP = (() => {
     const session = getSession();
     if (!session?.email) return null;
     const admin = Boolean(session.admin || isAdminEmail(session.email));
-    if (session.token) return { ...session, admin };
+    if (session.token) return { ...session, admin, coachRequest: session.coachRequest || null };
     const user = getUsers()[session.email];
     if (!user) {
       return {
@@ -107,6 +108,7 @@ const HNP = (() => {
       premium: Boolean(session.premium || user.premium || session.subscriptionUntil),
       subscriptionUntil: session.subscriptionUntil || user.subscriptionUntil || null,
       coachId: session.coachId || user.coachId || null,
+      coachRequest: session.coachRequest || user.coachRequest || null,
       planTaken: Boolean(session.planTaken || user.planTaken),
       ownedDiet: session.ownedDiet || user.ownedDiet || {},
       ownedSport: session.ownedSport || user.ownedSport || {},
@@ -431,6 +433,7 @@ const HNP = (() => {
     const ownedDiet = { ...(session.ownedDiet || {}) };
     if (id) ownedSport[id] = true;
     const next = { ...session, coachId: id, ownedSport, ownedDiet };
+    if (!id) next.coachRequest = null;
     if (!id && changed) next.planTaken = Boolean(session.planTaken);
     writeJson(SESSION_KEY, next);
     const users = getUsers();
@@ -442,10 +445,194 @@ const HNP = (() => {
         ownedSport: { ...(users[key].ownedSport || {}), ...ownedSport },
         ownedDiet: { ...(users[key].ownedDiet || {}), ...ownedDiet },
       };
+      if (!id) patch.coachRequest = null;
       users[key] = patch;
       writeJson(USERS_KEY, users);
     }
     return currentUser();
+  }
+
+  function coachRequestOf(user = currentUser()) {
+    const req = user?.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
+    if (!req || !req.coachId || !req.status) return null;
+    return req;
+  }
+
+  function requestCoach(coachId) {
+    const session = getSession();
+    if (!session?.email) return null;
+    const id = String(coachId || '').trim();
+    if (!id) return currentUser();
+    const coachRequest = { coachId: id, status: 'pending', at: Date.now(), reason: '' };
+    writeJson(SESSION_KEY, { ...session, coachId: null, coachRequest });
+    const users = getUsers();
+    const key = normalizeEmail(session.email);
+    if (users[key]) {
+      users[key] = { ...users[key], coachId: null, coachRequest };
+      writeJson(USERS_KEY, users);
+    }
+    return currentUser();
+  }
+
+  function coachIdList(coachId) {
+    return (Array.isArray(coachId) ? coachId : [coachId]).map((item) => String(item || '').trim()).filter(Boolean);
+  }
+
+  function coachCapacityMap() {
+    return readJson(CAPACITY_KEY, {});
+  }
+
+  function studentCapacityOf(coachId) {
+    const n = Number(coachCapacityMap()[String(coachId || '')]);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(Math.max(Math.round(n), 1), 500);
+  }
+
+  function connectedStudentCount(coachId) {
+    const ids = coachIdList(coachId);
+    if (!ids.length) return 0;
+    return Object.values(getUsers()).filter((user) => user && user.role !== 'coach' && ids.includes(String(user.coachId || ''))).length;
+  }
+
+  function coachHasCapacity(coachId) {
+    const cap = studentCapacityOf(coachId);
+    if (!cap) return true;
+    return connectedStudentCount(coachId) < cap;
+  }
+
+  function setCoachCapacity(coachId, raw) {
+    const id = String(coachId || '').trim();
+    if (!id) return { ok: false, error: 'مربی مشخص نیست' };
+    const current = connectedStudentCount(id);
+    let studentCapacity = 0;
+    if (!(raw === '' || raw == null || Number(raw) === 0)) {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 1 || n > 500) {
+        return { ok: false, error: 'ظرفیت را عدد بین ۱ تا ۵۰۰ بنویس، یا خالی بگذار تا سقف نداشته باشد' };
+      }
+      studentCapacity = Math.round(n);
+      if (studentCapacity < current) {
+        return { ok: false, error: `ظرفیت نمی‌تواند از تعداد شاگرد فعلی (${current}) کمتر باشد` };
+      }
+    }
+    const map = coachCapacityMap();
+    map[id] = studentCapacity;
+    writeJson(CAPACITY_KEY, map);
+    return {
+      ok: true,
+      studentCapacity,
+      connectedCount: current,
+      acceptingStudents: coachHasCapacity(id),
+    };
+  }
+
+  function findStoredAthlete(athleteId) {
+    const users = getUsers();
+    const wanted = String(athleteId || '').trim();
+    const email = Object.keys(users).find((key) => {
+      const user = users[key];
+      return user && user.role !== 'coach' && (String(user.id || '') === wanted || key === wanted);
+    });
+    return email ? { email, user: users[email], users } : null;
+  }
+
+  function syncAthleteSession(email, patch) {
+    const session = getSession();
+    if (session?.email && normalizeEmail(session.email) === normalizeEmail(email)) {
+      writeJson(SESSION_KEY, { ...session, ...patch });
+    }
+  }
+
+  function initialRequestProfile(user, email) {
+    const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
+    const name = [profile.firstName || user.name, profile.lastName].filter(Boolean).join(' ').trim() || user.name || email;
+    return {
+      id: user.id || email,
+      email,
+      name,
+      phone: profile.phone || user.phone || '',
+      age: profile.age || '',
+      gender: profile.gender || '',
+      city: profile.city || '',
+      sport: profile.sport || '',
+      goal: profile.goal || '',
+      activity: profile.activity || '',
+      heightCm: profile.heightCm || '',
+      weightKg: profile.weightKg || '',
+      targetWeight: profile.targetWeight || '',
+      experienceYears: profile.experienceYears || '',
+      injuries: profile.injuries || '',
+      diabetes: profile.diabetes === '1' || profile.diabetes === true,
+      highBp: profile.highBp === '1' || profile.highBp === true,
+      highChol: profile.highChol === '1' || profile.highChol === true,
+      goalNote: profile.goalNote || '',
+    };
+  }
+
+  function coachConnectionRequests(coachId) {
+    const ids = coachIdList(coachId);
+    if (!ids.length) return [];
+    const users = getUsers();
+    return Object.keys(users).map((email) => {
+      const user = users[email];
+      const req = user?.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
+      if (!user || user.role === 'coach' || user.coachId) return null;
+      if (!req || req.status !== 'pending' || !ids.includes(String(req.coachId || ''))) return null;
+      return { ...initialRequestProfile(user, email), requestedAt: req.at || null };
+    }).filter(Boolean).sort((a, b) => Number(b.requestedAt || 0) - Number(a.requestedAt || 0));
+  }
+
+  function acceptCoachRequest(athleteId, coachId) {
+    const found = findStoredAthlete(athleteId);
+    if (!found) return { ok: false, error: 'ورزشکار پیدا نشد' };
+    const ids = coachIdList(coachId);
+    const pending = found.user.coachRequest && typeof found.user.coachRequest === 'object' ? found.user.coachRequest : null;
+    if (!pending || pending.status !== 'pending' || !ids.includes(String(pending.coachId || ''))) {
+      return { ok: false, error: 'این درخواست مال تو نیست' };
+    }
+    if (found.user.coachId) return { ok: false, error: 'این ورزشکار الان مربی دیگری دارد' };
+    if (!coachHasCapacity(pending.coachId)) {
+      return { ok: false, error: 'ظرفیت پذیرش شاگرد پر است. اول ظرفیت را بیشتر کن' };
+    }
+    const coachRequest = {
+      coachId: pending.coachId,
+      status: 'accepted',
+      at: pending.at || Date.now(),
+      acceptedAt: Date.now(),
+      reason: '',
+    };
+    const ownedSport = { ...(found.user.ownedSport || {}), [pending.coachId]: true };
+    found.users[found.email] = { ...found.user, coachId: pending.coachId, ownedSport, coachRequest };
+    saveUsers(found.users);
+    syncAthleteSession(found.email, { coachId: pending.coachId, ownedSport, coachRequest });
+    return {
+      ok: true,
+      connectedCount: connectedStudentCount(pending.coachId),
+      studentCapacity: studentCapacityOf(pending.coachId),
+    };
+  }
+
+  function rejectCoachRequest(athleteId, coachId, reason) {
+    const found = findStoredAthlete(athleteId);
+    if (!found) return { ok: false, error: 'ورزشکار پیدا نشد' };
+    const ids = coachIdList(coachId);
+    const pending = found.user.coachRequest && typeof found.user.coachRequest === 'object' ? found.user.coachRequest : null;
+    if (!pending || pending.status !== 'pending' || !ids.includes(String(pending.coachId || ''))) {
+      return { ok: false, error: 'این درخواست مال تو نیست' };
+    }
+    const text = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (text.length < 3) return { ok: false, error: 'دلیل رد درخواست را بنویس' };
+    const coachRequest = {
+      coachId: pending.coachId,
+      status: 'rejected',
+      at: pending.at || Date.now(),
+      rejectedAt: Date.now(),
+      reason: text,
+    };
+    found.users[found.email] = { ...found.user, coachId: null, coachRequest };
+    saveUsers(found.users);
+    syncAthleteSession(found.email, { coachId: null, coachRequest });
+    return { ok: true };
   }
 
   function isLoggedIn() {
@@ -469,6 +656,7 @@ const HNP = (() => {
       admin: Boolean(user.admin),
       token: payload.token,
       coachId: user.coachId,
+      coachRequest: user.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null,
       planTaken: Boolean(user.planTaken),
       ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
@@ -1725,6 +1913,15 @@ const HNP = (() => {
     currentUser,
     applyServerUser,
     setMyCoach,
+    coachRequestOf,
+    requestCoach,
+    studentCapacityOf,
+    connectedStudentCount,
+    coachHasCapacity,
+    setCoachCapacity,
+    coachConnectionRequests,
+    acceptCoachRequest,
+    rejectCoachRequest,
     tookSpecializedDiet,
     markSpecializedDiet,
     dietRequestOf,

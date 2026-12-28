@@ -37,9 +37,9 @@
   </div>
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
-  <script src="js/account.js"></script>
+    <script src="js/account.js?v=us04git"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=coach-us03"></script>
+  <script src="js/coaches-api.js?v=us04git"></script>
   <script>
     const PAGE_SIZE = 4;
     let ranked = [];
@@ -64,6 +64,16 @@
 
     function myCoachId() {
       return String((HNP.currentUser() || {}).coachId || '');
+    }
+
+    function myCoachRequest() {
+      const req = typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf() : (HNP.currentUser() || {}).coachRequest;
+      return req && req.status ? req : null;
+    }
+
+    function pendingCoachId() {
+      const req = myCoachRequest();
+      return req && req.status === 'pending' ? String(req.coachId || '') : '';
     }
 
     function isAthleteViewer() {
@@ -134,7 +144,7 @@
           <img class="coach-photo" src="${esc(c.photo || '')}" alt="">
           <span class="coach-copy">
             ${rankBadge}
-            <strong>${esc(c.name)}${mine ? ' · مربی تو' : ''}</strong>
+            <strong>${esc(c.name)}${mine ? ' · مربی تو' : ''}${opts.pending ? ' · درخواست در انتظار پذیرش' : ''}</strong>
             <span class="coach-rate">${starsHtml(c.rating)} <span class="coach-rate-num">${esc(c.rating || '—')}</span></span>
             <span>${esc(c.specialty || c.title || '')}</span>
             <span class="coach-status ${statusClass}">${esc(status)}</span>
@@ -164,7 +174,7 @@
     }
 
     function renderMine() {
-      const id = myCoachId();
+      const id = myCoachId() || pendingCoachId();
       const mine = ranked.find((c) => c.id === id);
       if (!mine || !matchesSearch(mine)) {
         mineSlot.hidden = true;
@@ -172,11 +182,12 @@
         return;
       }
       mineSlot.hidden = false;
-      mineSlot.innerHTML = cardHtml(mine, { selected: true, mine: true, rank: 0 });
+      const pending = !myCoachId() && pendingCoachId() === mine.id;
+      mineSlot.innerHTML = cardHtml(mine, { selected: Boolean(myCoachId()), mine: Boolean(myCoachId()), pending, rank: 0 });
     }
 
     function othersList() {
-      const id = myCoachId();
+      const id = myCoachId() || pendingCoachId();
       return ranked.filter((c) => c.id !== id && matchesSearch(c));
     }
 
@@ -239,14 +250,18 @@
         showPickMsg('فقط یک مربی می‌توانی انتخاب کنی.', true);
         return;
       }
-      const token = (HNP.currentUser() || {}).token || '';
-      showPickMsg('در حال ثبت انتخاب…');
-      const result = await HNP_COACHES.selectCoach(id, token);
-      if (!result.ok) {
-        showPickMsg(result.error || 'انتخاب ثبت نشد', true);
+      if (pendingCoachId()) {
+        showPickMsg('یک درخواست اتصال باز داری. اول همان را لغو کن.', true);
         return;
       }
-      showPickMsg('مربی انتخاب شد.');
+      const token = (HNP.currentUser() || {}).token || '';
+      showPickMsg('در حال ثبت درخواست اتصال…');
+      const result = await HNP_COACHES.selectCoach(id, token);
+      if (!result.ok) {
+        showPickMsg(result.error || 'درخواست اتصال ثبت نشد', true);
+        return;
+      }
+      showPickMsg('درخواست اتصال فرستاده شد. منتظر پذیرش مربی بمان.');
       page = 0;
       renderAll();
     }
@@ -256,15 +271,16 @@
         location.href = 'login.html?next=' + encodeURIComponent('coaches.html');
         return;
       }
-      if (!myCoachId()) return;
+      if (!myCoachId() && !pendingCoachId()) return;
       const token = (HNP.currentUser() || {}).token || '';
-      showPickMsg('در حال انصراف…');
+      const wasPending = Boolean(pendingCoachId() && !myCoachId());
+      showPickMsg(wasPending ? 'در حال لغو درخواست…' : 'در حال انصراف…');
       const result = await HNP_COACHES.clearCoach(token);
       if (!result.ok) {
         showPickMsg(result.error || 'انصراف ثبت نشد', true);
         return;
       }
-      showPickMsg('انصراف ثبت شد. می‌توانی دوباره انتخاب کنی.');
+      showPickMsg(wasPending ? 'درخواست لغو شد. می‌توانی دوباره درخواست بدهی.' : 'انصراف ثبت شد. می‌توانی دوباره درخواست بدهی.');
       page = 0;
       renderAll();
     }
@@ -316,14 +332,33 @@
       renderRankPage();
     });
 
-    HNP_COACHES.listCoaches().then((coaches) => {
+    async function refreshMe() {
+      const user = HNP.currentUser() || {};
+      if (!user.token) return;
+      try {
+        const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + user.token } });
+        const data = await res.json();
+        if (data?.user) HNP.applyServerUser({ user: data.user, token: user.token });
+      } catch {
+        /* keep session */
+      }
+    }
+
+    refreshMe().then(() => HNP_COACHES.listCoaches()).then((coaches) => {
       ranked = (coaches || []).slice().sort((a, b) => {
         const dr = ratingOf(b) - ratingOf(a);
         if (dr) return dr;
         return Number(b.athleteCount || 0) - Number(a.athleteCount || 0);
       });
       renderAll();
-      showPickMsg('برای دیدن کار مربی و انتخابش، روی کارتش بزن.');
+      const req = myCoachRequest();
+      if (req?.status === 'rejected' && req.reason) {
+        showPickMsg(`درخواست قبلی رد شد. دلیل: ${req.reason}`, true);
+      } else if (pendingCoachId()) {
+        showPickMsg('درخواست اتصال فرستاده شده. منتظر پذیرش مربی بمان.');
+      } else {
+        showPickMsg('برای دیدن کار مربی و فرستادن درخواست اتصال، روی کارتش بزن.');
+      }
     }).catch(() => {
       rankSlot.innerHTML = '<p class="note">لیست مربیان بارگذاری نشد.</p>';
     });

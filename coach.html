@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=us05">
+  <link rel="stylesheet" href="css/platform.css?v=us06">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -30,6 +30,19 @@
       <p class="coach-rate" id="rate"></p>
       <div class="coach-about" id="about"></div>
       <p class="note" id="own-msg" hidden></p>
+      <section class="price-card" id="services-card">
+        <h2>خدمات قابل ارائه</h2>
+        <p class="note">قبل از پرداخت، عنوان، توضیح، قیمت، مدت اعتبار و تعداد جلسات هر خدمت را ببین.</p>
+        <div id="services-list" class="coach-service-list"></div>
+        <div class="coach-service-policy" id="services-policy">
+          <strong>شرایط لغو و بازپرداخت</strong>
+          <ul>
+            <li>تا قبل از پذیرش مربی می‌توانی درخواست اتصال را لغو کنی.</li>
+            <li>قطع اتصال رابطه مربی را تمام می‌کند. سفارش و فایل خریده‌شده حذف نمی‌شود و پیش ورزشکار می‌ماند.</li>
+            <li>پرداخت الان آزمایشی است. بازپرداخت واقعی بعد از اتصال درگاه فعال می‌شود.</li>
+          </ul>
+        </div>
+      </section>
       <section class="price-card" id="pick-card" hidden>
         <h2>انتخاب مربی</h2>
         <p class="note" id="pick-lead">اول کار مربی را ببین. اگر انتخابش کنی فیلم‌ها باز می‌شوند. رژیم عمومی جدا خریده می‌شود و رژیم تخصصی بعد از درخواست، نوشتن مربی، خرید و تأیید وارد برنامه غذایی می‌شود.</p>
@@ -139,9 +152,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=us05c"></script>
+  <script src="js/account.js?v=us06"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=us05"></script>
+  <script src="js/coaches-api.js?v=us06"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -280,6 +293,56 @@
     }
     function formatPlanPrice(value) {
       return `${parsePlanPrice(value).toLocaleString('fa-IR')} تومان`;
+    }
+    function serviceItemHtml(item) {
+      return `<article class="coach-service-item">
+        <h3>${esc(item.title)}</h3>
+        <p>${esc(item.desc)}</p>
+        <ul>
+          <li><strong>قیمت:</strong> ${esc(item.price)}</li>
+          <li><strong>مدت اعتبار:</strong> ${esc(item.validity)}</li>
+          <li><strong>تعداد جلسات:</strong> ${esc(item.sessions)}</li>
+          <li><strong>وضعیت فروش:</strong> ${esc(item.status)}</li>
+        </ul>
+      </article>`;
+    }
+    function paintCoachServices(c, info) {
+      const list = document.getElementById('services-list');
+      const card = document.getElementById('services-card');
+      if (!list || !card) return;
+      card.hidden = Boolean(info.isCoachViewer && !info.isMine);
+      const dietReady = Boolean(info.livePlan);
+      const sportReady = Boolean(info.liveSport);
+      const sellNote = info.sellBlock || '';
+      const items = [
+        {
+          title: c.planName || 'رژیم عمومی',
+          desc: c.style
+            ? `فایل رژیم عمومی مربی با سبک ${c.style}. بعد از خرید فایل مال تو می‌شود و برنامه غذایی خودبه‌خود عوض نمی‌شود.`
+            : 'فایل رژیم عمومی مربی. بعد از خرید فایل مال تو می‌شود و برنامه غذایی خودبه‌خود عوض نمی‌شود.',
+          price: formatPlanPrice(c.planPrice ?? 99000),
+          validity: 'بعد از خرید، مالکیت فایل دائمی است و با قطع اتصال پاک نمی‌شود.',
+          sessions: 'بدون جلسه؛ تحویل فایل رژیم',
+          status: sellNote || (info.specializedHold ? 'رژیم عمومی دیگر داده نمی‌شود' : (dietReady ? 'قابل خرید' : 'رژیم این مربی هنوز منتشر نشده')),
+        },
+        {
+          title: c.sportPlanName || 'برنامه ورزشی',
+          desc: 'فایل برنامه ورزشی مربی. بعد از خرید فایل مال تو می‌شود و می‌توانی آن را در برنامه ورزشی بگذاری.',
+          price: formatPlanPrice(c.sportPlanPrice ?? 129000),
+          validity: 'بعد از خرید، مالکیت فایل دائمی است و با قطع اتصال پاک نمی‌شود.',
+          sessions: 'بدون جلسه؛ تحویل فایل برنامه ورزشی',
+          status: sellNote || (info.ownedSport ? 'این برنامه مال تو شد' : (sportReady ? 'قابل خرید' : 'برنامه ورزشی این مربی هنوز منتشر نشده')),
+        },
+        {
+          title: 'رژیم تخصصی',
+          desc: 'برنامه مخصوص خودت، نه فایل عمومی. بعد از اتصال، درخواست می‌دهی، مربی می‌نویسد، خرید می‌کنی و با تأیید وارد برنامه غذایی می‌شود.',
+          price: formatPlanPrice(c.planPrice ?? 99000),
+          validity: '۳۰ روز پس از تأیید برنامه. مهلت هر مرحله چرخه درخواست ۷ روز است.',
+          sessions: 'بدون جلسه؛ تحویل برنامه ۳۰روزه',
+          status: sellNote || (info.specializedDiet ? 'این رژیم تخصصی را گرفته‌ای' : (info.ownsThisCoach ? 'بعد از اتصال قابل درخواست است' : 'اول باید مربی درخواست اتصال را بپذیرد')),
+        },
+      ];
+      list.innerHTML = items.map(serviceItemHtml).join('');
     }
     function readPlanPriceInput() {
       const input = document.getElementById('own-plan-price');
@@ -602,6 +665,7 @@
       const sellBlock = !c.approved
         ? 'این مربی هنوز تأیید نشده و سفارش پولی نمی‌گیرد.'
         : (!c.active ? 'این مربی الان فعال نیست و سفارش پولی نمی‌گیرد.' : '');
+      paintCoachServices(c, { livePlan, liveSport, sellBlock, isMine, isCoachViewer, ownsThisCoach, specializedHold, specializedDiet, ownedSport });
       document.getElementById('diet').hidden = !isMine && !showBuy;
       document.getElementById('diet-buy').hidden = !showBuy;
       const dietHead = document.getElementById('diet-head');

@@ -1038,6 +1038,44 @@ body.coach-desk main.pad {
   line-height: 1.7;
 }
 .coach-cancel-confirm .btn + .btn { margin-top: 0.45rem; }
+.coach-service-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.coach-service-item {
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--green-100);
+  border-radius: 12px;
+  background: #f8fbf8;
+}
+.coach-service-item h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+.coach-service-item p {
+  margin: 0 0 0.55rem;
+  line-height: 1.7;
+}
+.coach-service-item ul,
+.coach-service-policy ul {
+  margin: 0;
+  padding: 0 1.1rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  line-height: 1.7;
+}
+.coach-service-policy {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--green-100);
+}
+.coach-service-policy strong {
+  display: block;
+  margin-bottom: 0.4rem;
+}
 .coach-relation-list {
   margin: 0;
   padding: 0 1.1rem 0 0;

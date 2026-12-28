@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربیان | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=coach-us02">
+  <link rel="stylesheet" href="css/platform.css?v=us05">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -19,6 +19,11 @@
     <main class="pad">
       <div class="ad-slot" data-slot="home-banner"></div>
       <p class="note" id="pick-msg" hidden></p>
+      <div class="coach-cancel-confirm" id="clear-confirm" hidden>
+        <p id="clear-confirm-text">قطع اتصال را تأیید کن. بعد از قطع، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد. برنامه پرشده، فایل‌های خریده‌شده و سابقه خرید پیش تو می‌ماند.</p>
+        <button type="button" class="btn btn-primary" id="clear-confirm-yes">بله، اتصال قطع شود</button>
+        <button type="button" class="btn btn-secondary" id="clear-confirm-no">نه، بماند</button>
+      </div>
       <section id="mine-slot" class="coach-mine-slot" hidden></section>
       <div class="lookup coach-search-wrap">
         <input id="coach-search" type="search" placeholder="نام یا تخصص مربی را بنویس" autocomplete="off" aria-label="جستجوی مربی">
@@ -37,9 +42,9 @@
   </div>
   <script src="js/config.js"></script>
   <script src="js/supabase.js"></script>
-    <script src="js/account.js?v=us04git"></script>
+    <script src="js/account.js?v=us05c"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=us04git"></script>
+  <script src="js/coaches-api.js?v=us05"></script>
   <script>
     const PAGE_SIZE = 4;
     let ranked = [];
@@ -132,8 +137,11 @@
     function cardHtml(c, opts) {
       const { selected, rank, mine } = opts;
       const pickBtn = selected
-        ? `<button type="button" class="btn coach-mini-btn coach-selected-btn" disabled>انتخاب شده</button>`
-        : '';
+        ? `<button type="button" class="btn coach-mini-btn coach-selected-btn" disabled>انتخاب شده</button>
+            <button type="button" class="btn coach-mini-btn" data-clear>قطع اتصال</button>`
+        : (opts.pending
+          ? `<button type="button" class="btn coach-mini-btn" data-clear>لغو درخواست</button>`
+          : '');
       const rankBadge = rank
         ? `<span class="coach-rank-badge">رتبه ${rank}</span>`
         : '';
@@ -266,6 +274,31 @@
       renderAll();
     }
 
+    function hideClearConfirm() {
+      const confirmBox = document.getElementById('clear-confirm');
+      if (confirmBox) confirmBox.hidden = true;
+    }
+
+    function askClearMyCoach() {
+      if (!HNP.isLoggedIn()) {
+        location.href = 'login.html?next=' + encodeURIComponent('coaches.html');
+        return;
+      }
+      if (!myCoachId() && !pendingCoachId()) return;
+      const confirmBox = document.getElementById('clear-confirm');
+      const text = document.getElementById('clear-confirm-text');
+      const wasPending = Boolean(pendingCoachId() && !myCoachId());
+      if (text) {
+        text.textContent = wasPending
+          ? 'لغو درخواست اتصال را تأیید کن. بعد از لغو می‌توانی مربی دیگری انتخاب کنی.'
+          : 'قطع اتصال را تأیید کن. بعد از قطع، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد. برنامه پرشده، فایل‌های خریده‌شده و سابقه خرید پیش تو می‌ماند.';
+      }
+      if (confirmBox) {
+        confirmBox.hidden = false;
+        confirmBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
     async function clearMyCoach() {
       if (!HNP.isLoggedIn()) {
         location.href = 'login.html?next=' + encodeURIComponent('coaches.html');
@@ -274,13 +307,14 @@
       if (!myCoachId() && !pendingCoachId()) return;
       const token = (HNP.currentUser() || {}).token || '';
       const wasPending = Boolean(pendingCoachId() && !myCoachId());
-      showPickMsg(wasPending ? 'در حال لغو درخواست…' : 'در حال انصراف…');
+      showPickMsg(wasPending ? 'در حال لغو درخواست…' : 'در حال قطع اتصال…');
       const result = await HNP_COACHES.clearCoach(token);
+      hideClearConfirm();
       if (!result.ok) {
-        showPickMsg(result.error || 'انصراف ثبت نشد', true);
+        showPickMsg(result.error || 'قطع اتصال ثبت نشد', true);
         return;
       }
-      showPickMsg(wasPending ? 'درخواست لغو شد. می‌توانی دوباره درخواست بدهی.' : 'انصراف ثبت شد. می‌توانی دوباره درخواست بدهی.');
+      showPickMsg(wasPending ? 'درخواست لغو شد. می‌توانی دوباره درخواست بدهی.' : 'اتصال قطع شد. مربی دیگر اطلاعات جدید تو را نمی‌بیند. سابقه خرید و فایل‌های قبلی پیش تو می‌ماند.');
       page = 0;
       renderAll();
     }
@@ -288,7 +322,8 @@
     function onCardAreaClick(event) {
       if (event.target.closest('[data-clear]')) {
         event.preventDefault();
-        clearMyCoach();
+        event.stopPropagation();
+        askClearMyCoach();
         return;
       }
       if (event.target.closest('[data-pick]')) {
@@ -314,6 +349,8 @@
     rankSlot.addEventListener('click', onCardAreaClick);
     mineSlot.addEventListener('keydown', onCardAreaKey);
     rankSlot.addEventListener('keydown', onCardAreaKey);
+    document.getElementById('clear-confirm-yes').addEventListener('click', clearMyCoach);
+    document.getElementById('clear-confirm-no').addEventListener('click', hideClearConfirm);
 
     searchInput.addEventListener('input', () => {
       page = 0;

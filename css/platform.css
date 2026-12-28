@@ -1038,6 +1038,33 @@ body.coach-desk main.pad {
   line-height: 1.7;
 }
 .coach-cancel-confirm .btn + .btn { margin-top: 0.45rem; }
+.coach-relation-list {
+  margin: 0;
+  padding: 0 1.1rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  line-height: 1.7;
+}
+.coach-relation-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 0.8rem;
+  border: 1px solid var(--green-100);
+  border-radius: 12px;
+  background: #f8fbf8;
+}
+.coach-relation-item.is-ended {
+  background: #fafafa;
+  border-color: #e5e7eb;
+}
+.coach-disconnect-btn {
+  background: #fff;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.athlete-desk-card .coach-cancel-confirm .btn { width: 100%; }
 .video-card.video-locked iframe { display: none; }
 .video-lock {
   margin: 0;

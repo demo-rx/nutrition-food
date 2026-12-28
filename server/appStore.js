@@ -195,6 +195,7 @@ function publicCoachRequest(user) {
     reason: String(req.reason || ''),
     rejectedAt: req.rejectedAt || null,
     acceptedAt: req.acceptedAt || null,
+    endedAt: req.endedAt || null,
   };
 }
 

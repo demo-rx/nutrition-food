@@ -428,26 +428,50 @@ const HNP = (() => {
     const session = getSession();
     if (!session?.email) return null;
     const id = String(coachId || '').trim() || null;
+    const users = getUsers();
+    const key = normalizeEmail(session.email);
+    const prevId = String(session.coachId || users[key]?.coachId || '').trim();
     const changed = String(session.coachId || '') !== String(id || '');
     const ownedSport = { ...(session.ownedSport || {}) };
     const ownedDiet = { ...(session.ownedDiet || {}) };
     if (id) ownedSport[id] = true;
-    const next = { ...session, coachId: id, ownedSport, ownedDiet };
-    if (!id) next.coachRequest = null;
+    const prevReq = (session.coachRequest && typeof session.coachRequest === 'object' ? session.coachRequest : null)
+      || (users[key]?.coachRequest && typeof users[key].coachRequest === 'object' ? users[key].coachRequest : null);
+    let nextRequest = session.coachRequest || null;
+    if (!id) {
+      if (prevReq && (prevReq.status === 'pending' || prevReq.status === 'rejected')) nextRequest = null;
+      else if (prevId) {
+        nextRequest = {
+          coachId: prevId,
+          status: 'ended',
+          at: prevReq?.at || prevReq?.acceptedAt || null,
+          acceptedAt: prevReq?.acceptedAt || null,
+          endedAt: Date.now(),
+          reason: '',
+        };
+      } else nextRequest = null;
+    }
+    const next = { ...session, coachId: id, ownedSport, ownedDiet, coachRequest: nextRequest };
     if (!id && changed) next.planTaken = Boolean(session.planTaken);
     writeJson(SESSION_KEY, next);
-    const users = getUsers();
-    const key = normalizeEmail(session.email);
     if (users[key]) {
       const patch = {
         ...users[key],
         coachId: id,
         ownedSport: { ...(users[key].ownedSport || {}), ...ownedSport },
         ownedDiet: { ...(users[key].ownedDiet || {}), ...ownedDiet },
+        coachRequest: nextRequest,
       };
-      if (!id) patch.coachRequest = null;
       users[key] = patch;
       writeJson(USERS_KEY, users);
+    }
+    if (!id && prevId) {
+      const req = dietRequestOf(prevId);
+      const plan = typeof athletePlanOf === 'function' ? athletePlanOf(prevId) : null;
+      const cycle = dietCycle(req, plan);
+      if (['requested', 'seen', 'preparing', 'ready', 'paid'].includes(cycle.key)) {
+        setDietRequest(prevId, 'declined', { declinedBy: 'athlete', endedWithCoach: true });
+      }
     }
     return currentUser();
   }
@@ -1624,11 +1648,43 @@ const HNP = (() => {
     return Object.values(plans).some((plan) => plan && (plan.dietBought || plan.dietStatus === 'accepted' || plan.dietStatus === 'pending'));
   }
 
+  function retainedSpecializedPlan(user = currentUser()) {
+    if (!user) return null;
+    const coachId = String(user.coachId || '');
+    if (coachId) return athletePlanOf(coachId, user);
+    const req = user.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
+    if (req?.status === 'ended' && req.coachId) {
+      const ended = athletePlanOf(req.coachId, user);
+      if (ended) return ended;
+    }
+    const plans = user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {};
+    return Object.keys(plans).map((id) => plans[id]).find((plan) => plan && (plan.dietBought || plan.dietStatus === 'accepted' || plan.dietStatus === 'pending')) || null;
+  }
+
+  function restoreRetainedPlanner(user = currentUser()) {
+    const assigned = retainedSpecializedPlan(user);
+    if (!assigned || String(assigned.dietStatus || '') !== 'accepted') return 0;
+    const days = assigned.days && typeof assigned.days === 'object' ? assigned.days : {};
+    const keys = Object.keys(days);
+    if (!keys.length) return 0;
+    const plan = getCoachPlan();
+    let changed = 0;
+    keys.forEach((key) => {
+      if (plan[key] && Object.keys(plan[key]).length) return;
+      plan[key] = JSON.parse(JSON.stringify(days[key]));
+      changed += 1;
+    });
+    if (!changed) return 0;
+    writeJson(sk(PLAN_KEY), plan);
+    scheduleSync();
+    return changed;
+  }
+
   function trimSpecializedPlanner() {
     const user = currentUser();
     if (!specializedPlannerActive(user)) return 0;
-    const coachId = String(user.coachId || '');
-    const assigned = athletePlanOf(coachId, user);
+    restoreRetainedPlanner(user);
+    const assigned = retainedSpecializedPlan(user);
     const today = dateKey(new Date());
     const assignedDays = assigned?.days && typeof assigned.days === 'object' ? assigned.days : {};
     const keys = Object.keys(assignedDays).sort();

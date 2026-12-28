@@ -404,6 +404,31 @@ function athletePlanOf(user, coachId) {
   return plan && typeof plan === 'object' ? plan : null;
 }
 
+function purchaseHistory(user, data) {
+  const coaches = Array.isArray(data?.coaches) ? data.coaches : [];
+  const nameOf = (id) => (coaches.find((item) => item.id === id) || {}).name || id;
+  const rows = [];
+  const ownedDiet = user?.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {};
+  const ownedSport = user?.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {};
+  Object.keys(ownedDiet).forEach((id) => {
+    if (ownedDiet[id]) rows.push({ kind: 'diet', coachId: id, coachName: nameOf(id), label: 'رژیم عمومی' });
+  });
+  Object.keys(ownedSport).forEach((id) => {
+    if (ownedSport[id]) rows.push({ kind: 'sport', coachId: id, coachName: nameOf(id), label: 'برنامه ورزشی' });
+  });
+  const plans = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {};
+  Object.keys(plans).forEach((id) => {
+    const plan = plans[id] || {};
+    if (plan.dietBought || plan.dietStatus === 'accepted') {
+      rows.push({ kind: 'specialized', coachId: id, coachName: nameOf(id), label: 'رژیم تخصصی' });
+    }
+  });
+  if (user?.subscriptionUntil) {
+    rows.push({ kind: 'subscription', coachId: '', coachName: '', label: 'اشتراک ماهانه', until: user.subscriptionUntil });
+  }
+  return rows;
+}
+
 function tookSpecializedDiet(user, coachId) {
   const plan = athletePlanOf(user, coachId) || {};
   return Boolean(plan.dietBought) || plan.dietStatus === 'accepted';
@@ -996,12 +1021,25 @@ function mountPlatform(app) {
     }
     const prevCoachId = String(ctx.user.coachId || '');
     const pending = pendingCoachRequest(ctx.user);
+    const prevReq = ctx.user.coachRequest && typeof ctx.user.coachRequest === 'object' ? ctx.user.coachRequest : {};
     ctx.user.coachId = null;
     if (pending || (ctx.user.coachRequest && ctx.user.coachRequest.status === 'rejected')) {
       ctx.user.coachRequest = null;
-    }
-    if (prevCoachId && ctx.user.dietRequests && typeof ctx.user.dietRequests === 'object') {
-      delete ctx.user.dietRequests[prevCoachId];
+    } else if (prevCoachId) {
+      ctx.user.coachRequest = {
+        coachId: prevCoachId,
+        status: 'ended',
+        at: prevReq.at || prevReq.acceptedAt || null,
+        acceptedAt: prevReq.acceptedAt || null,
+        endedAt: Date.now(),
+        reason: '',
+      };
+      const current = dietRequestRecord(ctx.user.dietRequests && ctx.user.dietRequests[prevCoachId]);
+      const plan = athletePlanOf(ctx.user, prevCoachId);
+      const cycle = dietCycleKey(current, plan);
+      if (['requested', 'seen', 'preparing', 'ready', 'paid'].includes(cycle)) {
+        setDietRequest(ctx.user, prevCoachId, 'declined', { declinedBy: 'athlete', endedWithCoach: true });
+      }
     }
     store.save(ctx.data);
     res.json({ user: store.publicUser(ctx.user) });
@@ -1151,22 +1189,26 @@ function mountPlatform(app) {
     if (ctx.user.role === 'coach') return res.json({ coach: null, note: null });
     const coachId = String(ctx.user.coachId || '');
     const coach = (ctx.data.coaches || []).find((item) => item.id === coachId) || null;
-    const note = latestCoachNote(ctx.user, coachId);
-    const dietRequest = coachId ? expireDietRequest(ctx.user, coachId) : null;
-    if (coachId) store.save(ctx.data);
     const request = store.publicCoachRequest(ctx.user);
+    const historyCoachId = !coachId && request?.status === 'ended' ? String(request.coachId || '') : '';
+    const noteCoachId = coachId || historyCoachId;
+    const note = latestCoachNote(ctx.user, noteCoachId);
+    const dietRequest = coachId ? expireDietRequest(ctx.user, coachId) : (historyCoachId ? dietRequestView(ctx.user, historyCoachId) : null);
+    if (coachId) store.save(ctx.data);
     const requestCoach = request?.coachId
       ? (ctx.data.coaches || []).find((item) => item.id === request.coachId) || null
       : null;
     res.json({
       coach: coach ? publicCoach(coach, ctx.data) : null,
-      note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || '' } : null,
-      thread: coachId ? coachThread(ctx.user, coachId) : [],
+      note: note ? { text: note.text, at: note.at, coachName: note.coachName || coach?.name || requestCoach?.name || '' } : null,
+      thread: noteCoachId ? coachThread(ctx.user, noteCoachId) : [],
       weights: Array.isArray(ctx.user.weightLog) ? ctx.user.weightLog : [],
-      athletePlan: coachId ? assignedPlanView(athletePlanOf(ctx.user, coachId)) : null,
+      athletePlan: coachId ? assignedPlanView(athletePlanOf(ctx.user, coachId)) : (historyCoachId ? assignedPlanView(athletePlanOf(ctx.user, historyCoachId)) : null),
       dietRequest,
       coachRequest: request,
       requestCoach: requestCoach ? publicCoach(requestCoach, ctx.data) : null,
+      connectedAt: coachId ? (request?.acceptedAt || request?.at || null) : null,
+      purchases: purchaseHistory(ctx.user, ctx.data),
     });
   });
 

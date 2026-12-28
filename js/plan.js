@@ -901,13 +901,15 @@ async function hydrateAssignedPlan() {
   const user = HNP.currentUser();
   const host = String(location.hostname || '');
   const staticHost = host.endsWith('github.io') || host.endsWith('workers.dev');
-  if (!user?.token || staticHost || !user.coachId) return;
+  const endedCoachId = !user?.coachId && user?.coachRequest?.status === 'ended' ? String(user.coachRequest.coachId || '') : '';
+  const planCoachId = String(user?.coachId || endedCoachId || '');
+  if (!user?.token || staticHost || !planCoachId) return;
   try {
     const res = await fetch('/api/me/followup', { headers: { Authorization: 'Bearer ' + user.token } });
     const data = await res.json().catch(() => null);
-    if (data?.athletePlan && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(user.coachId, data.athletePlan);
+    if (data?.athletePlan && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(planCoachId, data.athletePlan);
     if ((data?.athletePlan?.dietBought || data?.athletePlan?.dietStatus === 'accepted') && typeof HNP.markSpecializedDiet === 'function') {
-      HNP.markSpecializedDiet(user.coachId);
+      HNP.markSpecializedDiet(planCoachId);
     }
   } catch {
     /* local planner trim still runs from saved session */

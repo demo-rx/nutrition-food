@@ -129,6 +129,8 @@
     let dietRequest = null;
     let coachRequest = user.coachRequest || null;
     let requestCoach = null;
+    let connectedAt = null;
+    let purchases = [];
     if (user.token && !isStaticHost()) {
       try {
         const meRes = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + user.token } });
@@ -150,6 +152,8 @@
           dietRequest = data.dietRequest || null;
           coachRequest = data.coachRequest || coachRequest;
           requestCoach = data.requestCoach || null;
+          connectedAt = data.connectedAt || null;
+          purchases = Array.isArray(data.purchases) ? data.purchases : [];
           if (Array.isArray(data.weights) && data.weights.length) writeWeightLog(data.weights);
         }
       } catch {
@@ -157,9 +161,10 @@
       }
     }
     const coachId = String(user.coachId || '');
+    const historyCoachId = !coachId && coachRequest?.status === 'ended' ? String(coachRequest.coachId || '') : '';
+    const noteCoachId = coachId || historyCoachId;
     if (coachId && typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
-    if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
-    if (!athletePlan && coachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(coachId);
+    if (!athletePlan && noteCoachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(noteCoachId);
     if (athletePlan) {
       const days = athletePlan.days && typeof athletePlan.days === 'object' ? athletePlan.days : {};
       athletePlan = {
@@ -168,25 +173,28 @@
         dietStatus: athletePlan.dietStatus || (Object.keys(days).length ? 'pending' : ''),
         dietBought: Boolean(athletePlan.dietBought) || athletePlan.dietStatus === 'accepted',
       };
-      if (coachId && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, athletePlan);
+      if (noteCoachId && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(noteCoachId, athletePlan);
     }
-    if (coachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(coachId) || dietRequest;
+    if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
+    if (noteCoachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(noteCoachId) || dietRequest;
     if (!coach && coachId) coach = await loadCoach(coachId);
     if (!requestCoach && coachRequest?.coachId) requestCoach = await loadCoach(coachRequest.coachId);
-    if (!note && coachId) note = localNote(coachId, athleteIdOf(user));
-    if (note && coachId) {
-      saveLocalNote(coachId, athleteIdOf(user), {
+    if (!note && noteCoachId) note = localNote(noteCoachId, athleteIdOf(user));
+    if (note && noteCoachId) {
+      saveLocalNote(noteCoachId, athleteIdOf(user), {
         text: note.text,
         at: note.at || Date.now(),
-        coachName: note.coachName || coach?.name || '',
+        coachName: note.coachName || coach?.name || requestCoach?.name || '',
       });
     }
-    if (coachId && thread.length) writeThread(coachId, thread);
-    else if (coachId) thread = readThread(coachId);
+    if (noteCoachId && thread.length) writeThread(noteCoachId, thread);
+    else if (noteCoachId) thread = readThread(noteCoachId);
     if (coachId && (athletePlan?.dietBought || athletePlan?.dietStatus === 'accepted') && typeof HNP.markSpecializedDiet === 'function') {
       HNP.markSpecializedDiet(coachId);
     }
-    return { user, coach, note, coachId, thread, athletePlan, dietRequest, coachRequest, requestCoach };
+    if (!connectedAt && coachId) connectedAt = coachRequest?.acceptedAt || coachRequest?.at || null;
+    if (!purchases.length) purchases = localPurchases(user);
+    return { user, coach, note, coachId, thread, athletePlan, dietRequest, coachRequest, requestCoach, connectedAt, purchases, historyCoachId };
   }
 
   function specializedTaken(state) {
@@ -1222,6 +1230,151 @@
     </div>`;
   }
 
+  function faDate(ts) {
+    const n = Number(ts);
+    if (!n) return 'قبل از ثبت تاریخ';
+    return new Date(n).toLocaleDateString('fa-IR');
+  }
+
+  function localPurchases(user) {
+    const rows = [];
+    const ownedDiet = user?.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {};
+    const ownedSport = user?.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {};
+    const specialized = user?.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : {};
+    Object.keys(ownedDiet).forEach((id) => {
+      if (ownedDiet[id]) rows.push({ kind: 'diet', coachId: id, coachName: '', label: 'رژیم عمومی' });
+    });
+    Object.keys(ownedSport).forEach((id) => {
+      if (ownedSport[id]) rows.push({ kind: 'sport', coachId: id, coachName: '', label: 'برنامه ورزشی' });
+    });
+    Object.keys(specialized).forEach((id) => {
+      if (specialized[id]) rows.push({ kind: 'specialized', coachId: id, coachName: '', label: 'رژیم تخصصی' });
+    });
+    ownedFiles('diet').forEach((plan) => {
+      rows.push({ kind: 'diet-file', coachId: plan.coachId || '', coachName: plan.coachName || '', label: plan.name || 'فایل رژیم' });
+    });
+    ownedFiles('sport').forEach((plan) => {
+      rows.push({ kind: 'sport-file', coachId: plan.coachId || '', coachName: plan.coachName || '', label: plan.name || 'فایل ورزشی' });
+    });
+    if (user?.subscriptionUntil) {
+      rows.push({ kind: 'subscription', coachId: '', coachName: '', label: 'اشتراک ماهانه', until: user.subscriptionUntil });
+    }
+    const seen = new Set();
+    return rows.filter((row) => {
+      const key = [row.kind, row.coachId, row.label].join('|');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function purchaseHistoryHtml(state) {
+    const rows = Array.isArray(state?.purchases) ? state.purchases : localPurchases(state?.user || viewer());
+    if (!rows.length) {
+      return `<section class="athlete-desk-card">
+        <h3>سابقه خرید</h3>
+        <p class="my-coach-empty">هنوز خرید ثبت‌شده‌ای نداری.</p>
+      </section>`;
+    }
+    return `<section class="athlete-desk-card">
+      <h3>سابقه خرید</h3>
+      <ul class="coach-relation-list">
+        ${rows.map((row) => {
+          const who = row.coachName ? ` · ${esc(row.coachName)}` : '';
+          const until = row.until ? ` تا ${esc(faDate(row.until))}` : '';
+          return `<li><strong>${esc(row.label || 'خرید')}</strong>${who}${until}</li>`;
+        }).join('')}
+      </ul>
+      <p class="note">قطع اتصال این سابقه و فایل‌های خریده‌شده را پاک نمی‌کند.</p>
+    </section>`;
+  }
+
+  function retentionHtml() {
+    return `<section class="athlete-desk-card">
+      <h3>سیاست نگهداری اطلاعات</h3>
+      <ul class="coach-relation-list">
+        <li>بعد از قطع اتصال، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد.</li>
+        <li>برنامه پرشده پلنر، فایل‌های خریده‌شده، اشتراک، یادداشت و گفتگوی قبلی پیش تو می‌ماند.</li>
+        <li>سابقه سفارش و پرداخت حذف نمی‌شود. رژیم تخصصی تأییدشده و درخواست قبلی هم پاک نمی‌شود.</li>
+      </ul>
+    </section>`;
+  }
+
+  function relationshipHtml(state) {
+    const coach = state.coach || (state.coachId ? { id: state.coachId, name: 'مربی انتخاب‌شده' } : null);
+    const ended = !state.coachId && state.coachRequest?.status === 'ended';
+    const endedCoach = ended ? (state.requestCoach || { id: state.coachRequest.coachId, name: 'مربی قبلی' }) : null;
+    const connectedRow = coach
+      ? `<article class="coach-relation-item">
+          <strong>${esc(coach.name || 'مربی')}</strong>
+          <span>وضعیت: متصل</span>
+          <span>تاریخ اتصال: ${esc(faDate(state.connectedAt || state.coachRequest?.acceptedAt || state.coachRequest?.at))}</span>
+          <a class="btn btn-secondary" href="coach.html?id=${encodeURIComponent(coach.id)}">صفحه مربی</a>
+          <button type="button" class="btn btn-secondary coach-disconnect-btn" id="btn-ask-disconnect">قطع اتصال</button>
+          <div class="coach-cancel-confirm" id="disconnect-confirm" hidden>
+            <p>قطع اتصال را تأیید کن. بعد از قطع، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد. برنامه پرشده، فایل‌های خریده‌شده و سابقه خرید پیش تو می‌ماند.</p>
+            <button type="button" class="btn btn-primary" id="btn-disconnect-yes">بله، اتصال قطع شود</button>
+            <button type="button" class="btn btn-secondary" id="btn-disconnect-no">نه، بماند</button>
+          </div>
+          <p class="note" id="disconnect-msg" hidden></p>
+        </article>`
+      : `<p class="my-coach-empty">الان مربی متصلی نداری.</p>`;
+    const endedRow = endedCoach
+      ? `<article class="coach-relation-item is-ended">
+          <strong>${esc(endedCoach.name || 'مربی قبلی')}</strong>
+          <span>وضعیت: قطع‌شده</span>
+          <span>تاریخ قطع: ${esc(faDate(state.coachRequest?.endedAt))}</span>
+          <span>تاریخ اتصال: ${esc(faDate(state.coachRequest?.acceptedAt))}</span>
+        </article>`
+      : '';
+    return `<section class="athlete-desk-card" id="coach-relations">
+      <h3>مربیان متصل</h3>
+      ${connectedRow}
+      ${endedRow}
+    </section>`;
+  }
+
+  function showDisconnectMsg(text, bad) {
+    const el = document.getElementById('disconnect-msg');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.classList.toggle('is-bad', Boolean(bad));
+  }
+
+  function bindDisconnect() {
+    const ask = document.getElementById('btn-ask-disconnect');
+    const box = document.getElementById('disconnect-confirm');
+    const yes = document.getElementById('btn-disconnect-yes');
+    const no = document.getElementById('btn-disconnect-no');
+    if (ask && box) {
+      ask.addEventListener('click', () => {
+        box.hidden = false;
+        ask.hidden = true;
+      });
+    }
+    if (no && box && ask) {
+      no.addEventListener('click', () => {
+        box.hidden = true;
+        ask.hidden = false;
+      });
+    }
+    if (yes) {
+      yes.addEventListener('click', async () => {
+        const token = (HNP.currentUser() || {}).token || '';
+        showDisconnectMsg('در حال قطع اتصال…');
+        const result = window.HNP_COACHES && typeof HNP_COACHES.clearCoach === 'function'
+          ? await HNP_COACHES.clearCoach(token)
+          : { ok: false, error: 'قطع اتصال انجام نشد' };
+        if (!result.ok) {
+          showDisconnectMsg(result.error || 'قطع اتصال انجام نشد', true);
+          return;
+        }
+        await paintAthleteDesk();
+      });
+    }
+  }
+
   async function paintAthleteDesk() {
     const box = document.getElementById('athlete-desk');
     if (!box) return;
@@ -1240,13 +1393,17 @@
       const req = state.coachRequest || {};
       const pending = req.status === 'pending';
       const rejected = req.status === 'rejected';
+      const ended = req.status === 'ended';
       const coachName = state.requestCoach?.name || '';
       const lead = pending
         ? `درخواست اتصال برای ${coachName || 'مربی'} فرستاده شد. منتظر پذیرش مربی بمان.`
         : (rejected
           ? `درخواست اتصال رد شد.${req.reason ? ` دلیل: ${req.reason}` : ''} می‌توانی مربی دیگری انتخاب کنی یا دوباره درخواست بدهی.`
-          : 'هنوز مربی انتخاب نکردی. صفحه مربی را ببین و اگر خواستی درخواست اتصال بفرست.');
+          : (ended
+            ? `اتصال با ${coachName || 'مربی قبلی'} قطع شد. مربی دیگر اطلاعات جدید تو را نمی‌بیند. سابقه خرید و فایل‌های قبلی پیش تو می‌ماند.`
+            : 'هنوز مربی انتخاب نکردی. صفحه مربی را ببین و اگر خواستی درخواست اتصال بفرست.'));
       box.innerHTML = `
+        ${relationshipHtml(state)}
         <section class="athlete-desk-card">
           <div class="my-coach-head">
             <div>
@@ -1258,9 +1415,13 @@
             ${pending && req.coachId ? `<a class="btn btn-secondary" href="coach.html?id=${encodeURIComponent(req.coachId)}">صفحه همین مربی</a>` : ''}
           </div>
         </section>
+        ${retentionHtml()}
+        ${purchaseHistoryHtml(state)}
+        ${ended && state.note ? `<section class="athlete-desk-card">${noteHtml(state.note, 'یادداشت قبلی مربی پیش تو می‌ماند.')}</section>` : ''}
         ${userCardsHtml('', null)}
         ${ownedFilesHtml('diet')}
         ${ownedFilesHtml('sport')}`;
+      bindDisconnect();
       bindOwnedFiles();
       bindUserCards('', null);
       return;
@@ -1289,6 +1450,9 @@
         </div>
         <p class="my-coach-progress">${esc(weekLine())}</p>
       </section>
+      ${relationshipHtml(state)}
+      ${retentionHtml()}
+      ${purchaseHistoryHtml(state)}
       ${dietCycleHtml(state.coachId, state.dietRequest, state.athletePlan, state.coach)}
       <section class="athlete-desk-card">
         <h3>غذای امروز</h3>
@@ -1313,6 +1477,7 @@
     if (addBtn) addBtn.addEventListener('click', () => addDietToPlanner(bits.dietFile));
     const sportBtn = document.getElementById('btn-add-sport');
     if (sportBtn) sportBtn.addEventListener('click', () => addSportToPlanner(bits.sportFile));
+    bindDisconnect();
     bindOwnedFiles();
     bindUserCards(state.coachId, state.athletePlan);
   }

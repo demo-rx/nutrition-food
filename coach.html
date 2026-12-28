@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
-  <link rel="stylesheet" href="css/platform.css?v=coach-us02">
+  <link rel="stylesheet" href="css/platform.css?v=us05">
   <link rel="icon" type="image/png" href="assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -35,10 +35,10 @@
         <p class="note" id="pick-lead">اول کار مربی را ببین. اگر انتخابش کنی فیلم‌ها باز می‌شوند. رژیم عمومی جدا خریده می‌شود و رژیم تخصصی بعد از درخواست، نوشتن مربی، خرید و تأیید وارد برنامه غذایی می‌شود.</p>
         <strong id="package-price">انتخاب مربی</strong>
         <button type="button" class="btn btn-primary" id="pick-coach">انتخاب مربی</button>
-        <button type="button" class="btn btn-secondary" id="clear-coach" hidden>انصراف</button>
+        <button type="button" class="btn btn-secondary" id="clear-coach" hidden>قطع اتصال</button>
         <div class="coach-cancel-confirm" id="clear-confirm" hidden>
-          <p>مطمئنی می‌خواهی انصراف بدهی؟ فیلم‌ها بسته می‌شوند و مربی از حسابت جدا می‌شود. فایل‌هایی که خریدی پیش تو می‌ماند.</p>
-          <button type="button" class="btn btn-primary" id="clear-confirm-yes">بله، انصراف می‌دهم</button>
+          <p>قطع اتصال را تأیید کن. بعد از قطع، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد. برنامه پرشده، فایل‌های خریده‌شده و سابقه خرید پیش تو می‌ماند.</p>
+          <button type="button" class="btn btn-primary" id="clear-confirm-yes">بله، اتصال قطع شود</button>
           <button type="button" class="btn btn-secondary" id="clear-confirm-no">نه، بماند</button>
         </div>
         <p class="note" id="pick-msg" hidden></p>
@@ -139,9 +139,9 @@
   <script src="js/config.js?v=96"></script>
   <script src="js/supabase.js?v=96"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=us04git"></script>
+  <script src="js/account.js?v=us05c"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=us04git"></script>
+  <script src="js/coaches-api.js?v=us05"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -569,7 +569,7 @@
           ? 'ارسال درخواست اتصال'
           : 'ارسال درخواست اتصال و پرداخت اشتراک';
         clearBtn.hidden = !(selectedHere || pendingHere);
-        clearBtn.textContent = pendingHere ? 'لغو درخواست' : 'انصراف';
+        clearBtn.textContent = pendingHere ? 'لغو درخواست' : 'قطع اتصال';
         const confirmBox = document.getElementById('clear-confirm');
         if (confirmBox && !(selectedHere || pendingHere)) confirmBox.hidden = true;
         if (selectedHere) {
@@ -1117,6 +1117,15 @@
         location.href = 'login.html?next=' + encodeURIComponent('coach.html?id=' + id);
         return;
       }
+      const viewer = HNP.currentUser() || {};
+      const request = (typeof HNP.coachRequestOf === 'function' ? HNP.coachRequestOf(viewer) : viewer.coachRequest) || {};
+      const pendingHere = request.status === 'pending' && String(request.coachId || '') === String(id);
+      const confirmText = document.querySelector('#clear-confirm p');
+      if (confirmText) {
+        confirmText.textContent = pendingHere
+          ? 'لغو درخواست اتصال را تأیید کن. بعد از لغو می‌توانی مربی دیگری انتخاب کنی.'
+          : 'قطع اتصال را تأیید کن. بعد از قطع، مربی اطلاعات جدید تو را نمی‌بیند و نمی‌تواند برنامه یا پیام تازه بنویسد. برنامه پرشده، فایل‌های خریده‌شده و سابقه خرید پیش تو می‌ماند.';
+      }
       document.getElementById('clear-confirm').hidden = false;
       document.getElementById('clear-coach').hidden = true;
     }
@@ -1142,7 +1151,7 @@
         showCoachPickMsg(result.error || 'انصراف ثبت نشد');
         return;
       }
-      showCoachPickMsg('درخواست یا مربی لغو شد. فیلم‌ها بسته شد. فایل‌هایی که خریدی پیش تو می‌ماند.');
+      showCoachPickMsg('اتصال قطع شد. مربی دیگر اطلاعات جدید تو را نمی‌بیند. سابقه خرید و فایل‌های قبلی پیش تو می‌ماند.');
       await load();
     }
     document.getElementById('pick-coach').addEventListener('click', pickThisCoach);

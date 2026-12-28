@@ -1,5 +1,6 @@
 (function () {
   const REVIEW_KEY = 'hnp-page-coach-reviews';
+  const MARKET_KEY = 'hnp-coach-market';
 
   function apiBase() {
     return String(window.HNP_API || '').replace(/\/$/, '');
@@ -69,6 +70,46 @@
     };
   }
 
+  function marketMap() {
+    try {
+      return JSON.parse(localStorage.getItem(MARKET_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function coachMarketOf(id) {
+    const row = marketMap()[String(id || '')];
+    if (!row || typeof row !== 'object') return null;
+    return {
+      approved: Boolean(row.approved),
+      active: Boolean(row.active) && Boolean(row.approved),
+    };
+  }
+
+  function applyMarket(coach) {
+    if (!coach || !isStaticHost()) return coach;
+    const flags = coachMarketOf(coach.id);
+    if (!flags) return coach;
+    return { ...coach, approved: flags.approved, active: flags.active };
+  }
+
+  function setCoachMarket(id, patch) {
+    const coachId = String(id || '').trim();
+    if (!coachId) return null;
+    const map = marketMap();
+    const prev = coachMarketOf(coachId) || { approved: false, active: false };
+    const approved = Object.prototype.hasOwnProperty.call(patch || {}, 'approved')
+      ? Boolean(patch.approved)
+      : prev.approved;
+    const active = approved && (Object.prototype.hasOwnProperty.call(patch || {}, 'active')
+      ? Boolean(patch.active)
+      : prev.active || Boolean(patch?.approved));
+    map[coachId] = { approved, active: approved ? active : false };
+    localStorage.setItem(MARKET_KEY, JSON.stringify(map));
+    return map[coachId];
+  }
+
   function localReviewsMap() {
     try {
       return JSON.parse(localStorage.getItem(REVIEW_KEY) || '{}');
@@ -97,7 +138,7 @@
         const response = await fetch(`${apiBase()}/api/coaches`);
         const data = await readJson(response);
         if (response.ok && data?.coaches) {
-          return data.coaches.map(normalizeCoach).filter(Boolean);
+          return data.coaches.map(normalizeCoach).filter(Boolean).map(applyMarket);
         }
       } catch {
         /* fall through to static catalog */
@@ -107,7 +148,7 @@
     try {
       const response = await fetch('data/coaches.json');
       const data = await readJson(response);
-      coaches = (data?.coaches || []).map(normalizeCoach).filter(Boolean);
+      coaches = (data?.coaches || []).map(normalizeCoach).filter(Boolean).map(applyMarket);
     } catch {
       coaches = [];
     }
@@ -124,7 +165,7 @@
           if (!normalized || seen.has(normalized.id)) return;
           const sameName = coaches.some((item) => String(item.name || '').trim() === String(normalized.name || '').trim());
           if (sameName) return;
-          coaches.push(normalized);
+          coaches.push(applyMarket(normalized));
         });
       } catch {
         /* keep the static catalog */
@@ -146,13 +187,13 @@
         if (token) headers.Authorization = 'Bearer ' + token;
         const response = await fetch(`${apiBase()}/api/coaches/${encodeURIComponent(id)}`, { headers });
         const data = await readJson(response);
-        if (response.ok && data?.coach) return normalizeCoach(data.coach);
+        if (response.ok && data?.coach) return applyMarket(normalizeCoach(data.coach));
       } catch {
         /* fall through */
       }
     }
     const coaches = await listCoaches();
-    return coaches.find((item) => item.id === id) || null;
+    return applyMarket(coaches.find((item) => item.id === id) || null);
   }
 
   async function postReview(id, payload) {
@@ -415,6 +456,8 @@
     saveOwnCoach,
     setOwnPlanSale,
     setOwnSportSale,
+    setCoachMarket,
+    coachMarketOf,
     publicAsset,
   };
 })();

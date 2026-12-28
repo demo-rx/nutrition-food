@@ -59,8 +59,23 @@
   <script src="js/config.js?v=92"></script>
   <script src="js/supabase.js?v=92"></script>
   <script src="js/account.js?v=92"></script>
+  <script src="js/coaches-api.js?v=coach-us03"></script>
   <script>
     const token = () => (HNP.currentUser() || {}).token || '';
+    let lastCoaches = [];
+    function dataCoach(id) {
+      return lastCoaches.find((item) => item.id === id) || {};
+    }
+    function withMarketFlags(item) {
+      const flags = window.HNP_COACHES && typeof HNP_COACHES.coachMarketOf === 'function'
+        ? HNP_COACHES.coachMarketOf(item.id)
+        : null;
+      return {
+        ...item,
+        approved: flags ? flags.approved : Boolean(item.approved),
+        active: flags ? flags.active : Boolean(item.active),
+      };
+    }
     function isStaticHost() {
       const host = String(location.hostname || '');
       return host.endsWith('github.io') || host.endsWith('workers.dev');
@@ -111,6 +126,7 @@
       return [...map.values()];
     }
     function paintPanel(data) {
+      lastCoaches = Array.isArray(data.coaches) ? data.coaches : [];
       document.getElementById('admin-root').hidden = false;
       document.getElementById('bugs').innerHTML = (data.bugs || []).map((item) => `
         <article class="review-item">
@@ -168,18 +184,37 @@
             · وضعیت: ${item.active ? 'فعال' : 'غیرفعال'}
           </p>
           <p class="note"><a href="coach.html?id=${encodeURIComponent(item.id)}">صفحه مربی</a></p>
-          ${isStaticHost() || !token() ? '' : `
-            <button type="button" class="btn btn-primary coach-approve" ${item.approved ? 'hidden' : ''}>تأیید مربی</button>
-            <button type="button" class="btn btn-secondary coach-unapprove" ${item.approved ? '' : 'hidden'}>لغو تأیید</button>
-            <button type="button" class="btn btn-secondary coach-activate" ${item.approved && !item.active ? '' : 'hidden'}>فعال کن</button>
-            <button type="button" class="btn btn-secondary coach-deactivate" ${item.active ? '' : 'hidden'}>غیرفعال کن</button>
-          `}
+          <button type="button" class="btn btn-primary coach-approve" ${item.approved ? 'hidden' : ''}>تأیید مربی</button>
+          <button type="button" class="btn btn-secondary coach-unapprove" ${item.approved ? '' : 'hidden'}>لغو تأیید</button>
+          <button type="button" class="btn btn-secondary coach-activate" ${item.approved && !item.active ? '' : 'hidden'}>فعال کن</button>
+          <button type="button" class="btn btn-secondary coach-deactivate" ${item.active ? '' : 'hidden'}>غیرفعال کن</button>
         </article>
       `).join('') || '<p class="note">مربی‌ای نیست.</p>';
       document.querySelectorAll('#coaches [data-coach-id]').forEach((card) => {
         const id = card.getAttribute('data-coach-id');
         const run = async (kind) => {
           showErr('');
+          if (isStaticHost() || !token()) {
+            if (!window.HNP_COACHES || typeof HNP_COACHES.setCoachMarket !== 'function') {
+              showErr('تأیید روی این صفحه آماده نیست');
+              return;
+            }
+            if (kind === 'approve') HNP_COACHES.setCoachMarket(id, { approved: true, active: true });
+            else if (kind === 'unapprove') HNP_COACHES.setCoachMarket(id, { approved: false, active: false });
+            else if (kind === 'activate') {
+              const current = (dataCoach(id) || {});
+              if (!current.approved) {
+                showErr('اول مربی را تأیید کن');
+                return;
+              }
+              HNP_COACHES.setCoachMarket(id, { approved: true, active: true });
+            } else if (kind === 'deactivate') {
+              const current = dataCoach(id) || {};
+              HNP_COACHES.setCoachMarket(id, { approved: Boolean(current.approved), active: false });
+            }
+            await load();
+            return;
+          }
           const res = await fetch('/api/admin/coaches/' + encodeURIComponent(id) + '/' + kind, {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
@@ -209,7 +244,7 @@
         coaches: [],
       };
       try {
-        const res = await fetch('data/admin-panel.json?v=coach-us02');
+        const res = await fetch('data/admin-panel.json?v=coach-us03');
         const json = await res.json();
         if (res.ok && json && typeof json === 'object') data = { ...data, ...json };
       } catch {
@@ -236,6 +271,8 @@
               email: coach.accountEmail || '',
               athleteCount: Number(coach.athleteCount || 0),
               live: Boolean(coach.planFile),
+              approved: Boolean(coach.approved),
+              active: Boolean(coach.active),
               reviewCount: Array.isArray(coach.reviews) ? coach.reviews.length : 0,
             }));
             data.coaches = mergeByKey(data.coaches, mapped, (item) => item.id)
@@ -260,8 +297,9 @@
           /* keep static coaches */
         }
       }
+      data.coaches = (data.coaches || []).map(withMarketFlags);
       paintPanel(data);
-      showErr('روی گیت از اسنپ‌شات و مربی‌های آنلاین پر می‌شود؛ ثبت زندهٔ همهٔ کاربران فقط روی لوکال با سرور است.');
+      showErr('روی همین گوشی ادمین مربی را تأیید می‌کند. بعد با حساب ورزشکار در همین مرورگر وضعیت را ببین.');
     }
     async function load() {
       if (!HNP.isLoggedIn()) {

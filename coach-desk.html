@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=name1">
+  <link rel="stylesheet" href="css/platform.css?v=us07">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -58,7 +58,7 @@
   <script src="js/supabase.js"></script>
   <script src="js/db.js?v=db4"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=diet-done1"></script>
+  <script src="js/account.js?v=us07"></script>
   <script src="js/athlete-coach.js?v=db4"></script>
   <script>
     const STATUS = {
@@ -720,6 +720,25 @@
         expired: 'درخواست یا برنامه منقضی شده.',
       };
       const dietStatusLabel = coachCycleLabel[cycle.key] || statusText[dietStatus] || '';
+      const orderId = athlete.dietRequest?.id
+        ? `<p class="diet-order-id">شناسه سفارش: <strong dir="ltr">${esc(athlete.dietRequest.id)}</strong></p>`
+        : '';
+      const snap = athlete.dietRequest?.snapshot && typeof athlete.dietRequest.snapshot === 'object' ? athlete.dietRequest.snapshot : null;
+      const goalFa = { lose: 'کاهش وزن', gain: 'افزایش حجم', fit: 'تناسب اندام', perf: 'عملکرد ورزشی' };
+      const snapHtml = snap
+        ? `<div class="desk-profile-grid diet-order-snap">
+            <div><span>قد</span><strong>${esc(snap.heightCm || '—')}</strong></div>
+            <div><span>وزن فعلی</span><strong>${esc(snap.weightKg || '—')}</strong></div>
+            <div><span>نوع هدف</span><strong>${esc(goalFa[snap.goal] || snap.goal || '—')}</strong></div>
+            <div><span>وزن هدف</span><strong>${esc(snap.targetWeight || '—')}</strong></div>
+            <div class="is-wide"><span>حساسیت یا غذای ممنوع</span><strong>${esc(snap.allergies || 'ثبت نشده')}</strong></div>
+            ${snap.injuries ? `<div class="is-wide"><span>آسیب یا محدودیت</span><strong>${esc(snap.injuries)}</strong></div>` : ''}
+          </div>`
+        : '';
+      const historyRows = Array.isArray(athlete.dietRequest?.history) ? athlete.dietRequest.history : [];
+      const historyHtml = historyRows.length
+        ? `<details class="diet-order-history"><summary>سابقه سفارش‌های قبلی</summary><ul>${historyRows.map((row) => `<li><strong dir="ltr">${esc(row.id || 'بدون شناسه')}</strong> · ${esc(row.status || '')}</li>`).join('')}</ul></details>`
+        : '';
       const canCoachAct = ['requested', 'seen', 'preparing'].includes(cycle.key);
       const cycleSteps = (cycle.steps || []).map((step) => `<li class="diet-cycle-step is-${esc(step.state)}"><span>${esc(step.label)}</span></li>`).join('');
       const sportDay = athlete.athletePlan?.sportDays?.[key] || {};
@@ -734,8 +753,11 @@
       return `
         <section class="athlete-desk-card diet-cycle-card">
           <h3>وضعیت رژیم تخصصی</h3>
+          ${orderId}
           ${dietStatusLabel ? `<p class="diet-cycle-now">${esc(dietStatusLabel)}</p>` : ''}
+          ${snapHtml}
           ${cycleSteps ? `<ol class="diet-cycle">${cycleSteps}</ol>` : ''}
+          ${historyHtml}
           ${nextCoachBtn}
           ${canCoachAct ? '<button type="button" class="btn btn-secondary" id="btn-diet-decline">رد درخواست</button>' : ''}
         </section>

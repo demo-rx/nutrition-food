@@ -186,7 +186,7 @@
       if (noteCoachId && typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(noteCoachId, athletePlan);
     }
     if (typeof HNP.trimSpecializedPlanner === 'function') HNP.trimSpecializedPlanner();
-    if (noteCoachId && typeof HNP.dietRequestOf === 'function') dietRequest = HNP.dietRequestOf(noteCoachId) || dietRequest;
+    if (noteCoachId && typeof HNP.dietRequestOf === 'function') dietRequest = dietRequest || HNP.dietRequestOf(noteCoachId);
     if (!coach && coachId) coach = await loadCoach(coachId);
     if (!requestCoach && coachRequest?.coachId) requestCoach = await loadCoach(coachRequest.coachId);
     if (!note && noteCoachId) note = localNote(noteCoachId, athleteIdOf(user));
@@ -833,8 +833,20 @@
     const steps = (cycle.steps || []).map((step) => (
       `<li class="diet-cycle-step is-${esc(step.state)}"><span>${esc(step.label)}</span></li>`
     )).join('');
+    const orderId = dietRequest?.id ? `<p class="diet-order-id">شناسه سفارش: <strong dir="ltr">${esc(dietRequest.id)}</strong></p>` : '';
+    const historyRows = Array.isArray(dietRequest?.history) ? dietRequest.history : [];
+    const historyHtml = historyRows.length
+      ? `<details class="diet-order-history"><summary>سابقه سفارش‌های قبلی</summary><ul>${historyRows.map((row) => `<li><strong dir="ltr">${esc(row.id || 'بدون شناسه')}</strong> · ${esc(row.status || '')}</li>`).join('')}</ul></details>`
+      : '';
+    const snap = dietRequest?.snapshot && typeof dietRequest.snapshot === 'object' ? dietRequest.snapshot : null;
+    const snapHtml = snap
+      ? `<p class="note">اطلاعات ثبت‌شده برای تدوین برنامه: قد ${esc(snap.heightCm || '—')}، وزن ${esc(snap.weightKg || '—')}، وزن هدف ${esc(snap.targetWeight || '—')}${snap.allergies ? `، حساسیت: ${esc(snap.allergies)}` : ''}</p>`
+      : '';
     const requestBtn = cycle.canRequest
       ? `<p class="note">اگر رژیم مخصوص خودت را می‌خواهی، نه فایل عمومی مربی، درخواست بده. مربی در میز کارش می‌بیند و برایت برنامه می‌نویسد.</p>
+      <label class="desk-field">حساسیت یا غذای ممنوع
+        <textarea id="diet-order-allergies" maxlength="400" placeholder="اگر نداری خالی بگذار"></textarea>
+      </label>
       <button type="button" class="btn btn-primary" id="btn-diet-request">درخواست رژیم تخصصی</button>`
       : '';
     const buyLabel = window.HNP && HNP.isPremium()
@@ -861,10 +873,13 @@
       : cycle.label;
     return `<section class="athlete-desk-card diet-cycle-card">
       <h3>وضعیت رژیم تخصصی</h3>
+      ${orderId}
       <p class="diet-cycle-now">${esc(cycleLabel)}</p>
+      ${snapHtml}
       <ol class="diet-cycle">${steps}</ol>
       ${requestBtn}
       ${nextBtn}
+      ${historyHtml}
       <p class="note" id="diet-request-status" hidden></p>
     </section>`;
   }
@@ -1166,24 +1181,38 @@
     }
   }
 
-  async function sendDietRequest() {
+  function showDietOrderStatus(text) {
     const status = document.getElementById('diet-request-status');
+    if (!status) {
+      showDeskErr(text);
+      return;
+    }
+    status.hidden = !text;
+    status.textContent = text || '';
+  }
+
+  async function sendDietRequest() {
     const user = viewer();
+    const allergies = String(document.getElementById('diet-order-allergies')?.value || '').trim();
+    const coachId = String(user?.coachId || '');
+    if (!coachId) {
+      showDeskErr('اول مربی را انتخاب کن');
+      return;
+    }
     if (isStaticHost() || !user?.token) {
-      const coachId = String(user?.coachId || '');
-      if (!coachId) {
-        showDeskErr('اول مربی را انتخاب کن');
+      const placed = typeof HNP.placeDietOrder === 'function'
+        ? HNP.placeDietOrder(coachId, allergies)
+        : { ok: false, error: 'سفارش ثبت نشد' };
+      if (!placed.ok) {
+        showDietOrderStatus(placed.error || 'سفارش ثبت نشد');
+        if (placed.code === 'profile') showDeskErr(placed.error);
         return;
       }
-      if (typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
-      const cycle = typeof HNP.dietCycle === 'function'
-        ? HNP.dietCycle(HNP.dietRequestOf(coachId), HNP.athletePlanOf(coachId))
-        : { canRequest: true };
-      if (!cycle.canRequest) {
+      if (placed.already) {
         await paintAthleteDesk();
+        showDietOrderStatus(placed.message || 'سفارش باز داری. سفارش تکراری ثبت نمی‌شود.');
         return;
       }
-      if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'requested');
       if (typeof HNP.syncMyDietRemote === 'function') {
         try { await HNP.syncMyDietRemote(); } catch (err) {
           showDeskErr(err.message || 'درخواست در حساب مشترک ذخیره نشد');
@@ -1192,29 +1221,30 @@
       }
       showDeskErr('');
       await paintAthleteDesk();
+      showDietOrderStatus(placed.dietRequest?.id ? `سفارش ثبت شد. شناسه: ${placed.dietRequest.id}` : 'سفارش ثبت شد.');
       return;
     }
-    if (status) {
-      status.hidden = false;
-      status.textContent = 'در حال ثبت درخواست…';
-    }
+    showDietOrderStatus('در حال ثبت درخواست…');
     try {
       const res = await fetch('/api/me/diet-request', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + user.token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ allergies }),
       });
       const data = await readJson(res);
       if (!res.ok) {
-        showDeskErr(data?.error || 'درخواست ثبت نشد');
-        if (status) status.hidden = true;
+        const extra = data?.code === 'profile' ? ' از صفحه پروفایل کامل کن.' : '';
+        showDeskErr((data?.error || 'درخواست ثبت نشد') + extra);
+        showDietOrderStatus((data?.error || 'درخواست ثبت نشد') + extra);
         return;
       }
       showDeskErr('');
       await paintAthleteDesk();
+      if (data?.already) showDietOrderStatus(data.message || 'سفارش باز داری. سفارش تکراری ثبت نمی‌شود.');
+      else showDietOrderStatus(data?.dietRequest?.id ? `سفارش ثبت شد. شناسه: ${data.dietRequest.id}` : 'سفارش ثبت شد.');
     } catch {
       showDeskErr('درخواست ثبت نشد');
-      if (status) status.hidden = true;
+      showDietOrderStatus('درخواست ثبت نشد');
     }
   }
 

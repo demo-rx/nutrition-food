@@ -52,6 +52,7 @@ server/index.js
 | 2026-10-26 | Trilingual UI (FA / EN / AR) with one language at a time | Owner request; preference stored in localStorage |
 | 2026-12-29 | Git coach connection uses shared Supabase tables | Athlete phone and coach laptop must see the same request, accept, and roster |
 | 2026-12-29 | Git specialized diet cycle uses the same shared store | Coach desk must see a diet request sent from another device |
+| 2026-12-29 | Specialized diet orders store a unique id and profile snapshot | Athlete and coach must see the same order status and the info needed to write the plan |
 
 ## Data stores
 

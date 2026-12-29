@@ -179,6 +179,8 @@ function publicUser(user) {
     ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
     ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
     specializedDiet: specializedDietOf(user),
+    dietRequests: user.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests : {},
+    athletePlans: user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {},
     subscriptionUntil: user.subscriptionUntil || null,
     subscribed: Boolean(user.subscriptionUntil && user.subscriptionUntil > Date.now()),
     profile,

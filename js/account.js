@@ -175,9 +175,73 @@ const HNP = (() => {
 
   const DIET_CYCLE_MS = 7 * 24 * 60 * 60 * 1000;
 
-  function dietRequestRecord(raw) {
-    if (!raw || typeof raw !== 'object' || !raw.status) return null;
+  function dietNum(value) {
+    const digits = String(value || '')
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .replace(/[^\d.]/g, '');
+    return Number(digits);
+  }
+
+  function makeDietOrderId() {
+    return `DS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  }
+
+  function dietOrderSnapshot(user, allergies) {
+    const profile = user?.profile && typeof user.profile === 'object' ? user.profile : {};
     return {
+      heightCm: String(profile.heightCm || '').trim(),
+      weightKg: String(profile.weightKg || '').trim(),
+      goal: String(profile.goal || '').trim(),
+      targetWeight: String(profile.targetWeight || '').trim(),
+      sport: String(profile.sport || '').trim(),
+      activity: String(profile.activity || '').trim(),
+      injuries: String(profile.injuries || '').trim(),
+      diabetes: profile.diabetes === '1' || profile.diabetes === true,
+      highBp: profile.highBp === '1' || profile.highBp === true,
+      highChol: profile.highChol === '1' || profile.highChol === true,
+      goalNote: String(profile.goalNote || '').trim(),
+      allergies: String(allergies || '').trim().slice(0, 400),
+      age: String(profile.age || '').trim(),
+      gender: String(profile.gender || '').trim(),
+    };
+  }
+
+  function missingDietOrderFields(user = currentUser()) {
+    const profile = user?.profile && typeof user.profile === 'object' ? user.profile : {};
+    const missing = [];
+    const height = dietNum(profile.heightCm);
+    const weight = dietNum(profile.weightKg);
+    const target = dietNum(profile.targetWeight);
+    if (!(height >= 80 && height <= 250)) missing.push('قد');
+    if (!(weight >= 30 && weight <= 250)) missing.push('وزن فعلی');
+    if (!String(profile.goal || '').trim()) missing.push('نوع هدف');
+    if (!(target >= 30 && target <= 250)) missing.push('وزن هدف');
+    return missing;
+  }
+
+  function dietOrderHistory(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .map((item) => dietRequestRecord(item, true))
+      .filter(Boolean)
+      .slice(0, 12);
+  }
+
+  function archiveDietOrder(prev) {
+    if (!prev || !prev.status) return [];
+    const history = dietOrderHistory(prev.history);
+    const copy = { ...prev };
+    delete copy.history;
+    history.unshift(copy);
+    return history.slice(0, 12);
+  }
+
+  function dietRequestRecord(raw, skipHistory) {
+    if (!raw || typeof raw !== 'object' || !raw.status) return null;
+    const next = {
+      id: String(raw.id || '').trim(),
+      coachId: String(raw.coachId || '').trim(),
+      athleteId: String(raw.athleteId || '').trim(),
+      athleteEmail: String(raw.athleteEmail || '').trim(),
       status: String(raw.status),
       at: raw.at || null,
       seenAt: raw.seenAt || null,
@@ -187,7 +251,10 @@ const HNP = (() => {
       declinedAt: raw.declinedAt || null,
       declinedBy: raw.declinedBy || '',
       expiredAt: raw.expiredAt || null,
+      snapshot: raw.snapshot && typeof raw.snapshot === 'object' ? raw.snapshot : null,
     };
+    if (!skipHistory) next.history = dietOrderHistory(raw.history);
+    return next;
   }
 
   function lastPlanDay(plan) {
@@ -200,17 +267,19 @@ const HNP = (() => {
     const planStatus = String(plan?.dietStatus || '');
     const bought = Boolean(plan?.dietBought) || planStatus === 'accepted';
     const status = String(req?.status || '');
+    const openOrder = ['requested', 'seen', 'preparing', 'ready', 'sent', 'paid'].includes(status);
     let key = 'none';
     if (status === 'expired') key = 'expired';
-    else if (status === 'declined' || planStatus === 'declined') key = 'declined';
-    else if (planStatus === 'accepted' || status === 'accepted') {
+    else if (status === 'declined') key = 'declined';
+    else if (status === 'accepted' || (planStatus === 'accepted' && !openOrder)) {
       const last = lastPlanDay(plan);
       key = last && todayKey && last < todayKey ? 'expired' : 'accepted';
-    } else if (bought && (planStatus === 'pending' || status === 'paid')) key = 'paid';
-    else if (planStatus === 'pending' || status === 'sent' || status === 'ready') key = 'ready';
+    } else if (status === 'paid' || (bought && planStatus === 'pending')) key = 'paid';
+    else if (status === 'ready' || status === 'sent' || planStatus === 'pending') key = 'ready';
     else if (status === 'preparing') key = 'preparing';
     else if (status === 'seen') key = 'seen';
     else if (status === 'requested') key = 'requested';
+    else if (planStatus === 'declined') key = 'declined';
     const openedAt = Number(req?.at || 0);
     const readyAt = Number(req?.readyAt || plan?.dietAt || plan?.at || 0);
     const paidAt = Number(req?.paidAt || 0);
@@ -254,15 +323,43 @@ const HNP = (() => {
     };
   }
 
+  function ensureDietOrderMeta(user, coachId, request) {
+    const current = dietRequestRecord(request);
+    if (!user || !coachId || !current) return current;
+    let changed = false;
+    if (!current.id) {
+      current.id = makeDietOrderId();
+      changed = true;
+    }
+    if (!current.coachId) {
+      current.coachId = String(coachId);
+      changed = true;
+    }
+    if (!current.athleteId) {
+      current.athleteId = String(user.id || user.email || '');
+      changed = true;
+    }
+    if (!current.athleteEmail) {
+      current.athleteEmail = String(user.email || '');
+      changed = true;
+    }
+    if (changed && user.email) writeDietRequest(user.email, coachId, current);
+    return current;
+  }
+
   function dietRequestOf(coachId, user = currentUser()) {
     const id = String(coachId || '').trim();
     if (!id) return null;
     const stored = dietRequestRecord(user?.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests[id] : null);
-    if (stored) return stored;
+    if (stored) return ensureDietOrderMeta(user, id, stored);
     const plan = user?.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans[id] : null;
     if (plan && ((plan.days && Object.keys(plan.days).length) || plan.dietStatus)) {
       const status = plan.dietStatus === 'accepted' ? 'accepted' : (plan.dietStatus === 'declined' ? 'declined' : 'sent');
-      return dietRequestRecord({ status, at: plan.dietAt || plan.at || null, readyAt: plan.dietAt || plan.at || null });
+      return ensureDietOrderMeta(user, id, dietRequestRecord({
+        status,
+        at: plan.dietAt || plan.at || null,
+        readyAt: plan.dietAt || plan.at || null,
+      }));
     }
     return null;
   }
@@ -290,7 +387,15 @@ const HNP = (() => {
     const prev = dietRequestOf(id, user) || {};
     const nextStatus = String(status || '');
     const next = nextStatus === 'requested'
-      ? { status: 'requested', at: Date.now() }
+      ? {
+        ...prev,
+        id: prev.id || makeDietOrderId(),
+        coachId: id,
+        athleteId: String(user.id || user.email || ''),
+        athleteEmail: String(user.email || ''),
+        status: 'requested',
+        at: Date.now(),
+      }
       : {
         ...prev,
         ...(extra && typeof extra === 'object' ? extra : {}),
@@ -322,6 +427,52 @@ const HNP = (() => {
       }
     }
     return dietCycle(dietRequestOf(id, currentUser() || user), plan);
+  }
+
+  function placeDietOrder(coachId, allergies) {
+    const id = String(coachId || '').trim();
+    const user = currentUser();
+    if (!user || !id) return { ok: false, error: 'اول مربی را انتخاب کن' };
+    if (!user.coachId || String(user.coachId) !== id) {
+      return { ok: false, error: 'سفارش فقط برای مربی متصل ثبت می‌شود' };
+    }
+    expireDietRequest(id, user);
+    const current = dietRequestOf(id, currentUser() || user);
+    const cycle = dietCycle(current, athletePlanOf(id, currentUser() || user));
+    if (current && !cycle.canRequest) {
+      return {
+        ok: true,
+        already: true,
+        dietRequest: current,
+        message: 'سفارش باز داری. سفارش تکراری ثبت نمی‌شود.',
+      };
+    }
+    const missing = missingDietOrderFields(currentUser() || user);
+    if (missing.length) {
+      return {
+        ok: false,
+        code: 'profile',
+        missing,
+        error: `برای ثبت سفارش این‌ها را در پروفایل کامل کن: ${missing.join('، ')}`,
+      };
+    }
+    const history = current && (cycle.key === 'declined' || cycle.key === 'expired')
+      ? archiveDietOrder(current)
+      : dietOrderHistory(current?.history);
+    const live = currentUser() || user;
+    const next = {
+      id: makeDietOrderId(),
+      coachId: id,
+      athleteId: String(live.id || live.email || ''),
+      athleteEmail: String(live.email || ''),
+      status: 'requested',
+      at: Date.now(),
+      snapshot: dietOrderSnapshot(live, allergies),
+      history,
+    };
+    const dietRequests = { ...(live.dietRequests || {}), [id]: next };
+    patchCurrentUser({ dietRequests });
+    return { ok: true, dietRequest: next };
   }
 
   function patchAthleteDietRequest(athleteId, coachId, status, extra) {
@@ -1005,6 +1156,8 @@ const HNP = (() => {
       ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : {},
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : {},
       specializedDiet: user.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : {},
+      dietRequests: user.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests : {},
+      athletePlans: user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : {},
       coachDeskId: user.coachDeskId || null,
       subscriptionUntil: user.subscriptionUntil,
       premium: user.subscribed,
@@ -2332,6 +2485,8 @@ const HNP = (() => {
     markSpecializedDiet,
     dietRequestOf,
     setDietRequest,
+    placeDietOrder,
+    missingDietOrderFields,
     dietCycle,
     expireDietRequest,
     patchAthleteDietRequest,

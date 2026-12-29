@@ -4,6 +4,7 @@ Newest entries first.
 
 ## 2026-12-29
 
+- When a specialized diet is accepted into the planner, the last diet-status step turns green like the completed steps
 - Athlete desk today's food card links to the planner so the rest of the meal plan and meal choices are visible there
 - Git specialized diet requests, coach desk status, and assigned plans write to the shared store so the coach laptop sees the athlete phone request
 - Git profile save writes first name, last name, and the rest of the profile to the shared store so the new name stays after refresh

@@ -242,7 +242,7 @@ const HNP = (() => {
       ...step,
       state: key === 'declined' || key === 'expired'
         ? (currentIndex >= 0 && index < currentIndex ? 'done' : 'idle')
-        : (currentIndex > index ? 'done' : (currentIndex === index ? 'now' : 'idle')),
+        : (key === 'accepted' || currentIndex > index ? 'done' : (currentIndex === index ? 'now' : 'idle')),
     }));
     return {
       key,

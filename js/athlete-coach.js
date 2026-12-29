@@ -166,7 +166,14 @@
     const coachId = String(user.coachId || '');
     const historyCoachId = !coachId && coachRequest?.status === 'ended' ? String(coachRequest.coachId || '') : '';
     const noteCoachId = coachId || historyCoachId;
-    if (coachId && typeof HNP.expireDietRequest === 'function') HNP.expireDietRequest(coachId);
+    if (coachId && typeof HNP.expireDietRequest === 'function') {
+      const beforeExpire = typeof HNP.dietRequestOf === 'function' ? HNP.dietRequestOf(coachId) : null;
+      HNP.expireDietRequest(coachId);
+      const afterExpire = typeof HNP.dietRequestOf === 'function' ? HNP.dietRequestOf(coachId) : null;
+      if (isStaticHost() && typeof HNP.syncMyDietRemote === 'function' && beforeExpire?.status !== afterExpire?.status) {
+        try { await HNP.syncMyDietRemote(); } catch { /* desk still shows local cycle */ }
+      }
+    }
     if (!athletePlan && noteCoachId && typeof HNP.athletePlanOf === 'function') athletePlan = HNP.athletePlanOf(noteCoachId);
     if (athletePlan) {
       const days = athletePlan.days && typeof athletePlan.days === 'object' ? athletePlan.days : {};
@@ -1069,6 +1076,12 @@
         if (accept && typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
       }
       HNP.saveAthletePlan(coachId, next);
+      if (typeof HNP.syncMyDietRemote === 'function') {
+        try { await HNP.syncMyDietRemote(); } catch (err) {
+          showDeskErr(err.message || 'تأیید در حساب مشترک ذخیره نشد');
+          return;
+        }
+      }
     }
     if (accept) {
       if (kind === 'sport') applySportPlan(plan);
@@ -1116,6 +1129,13 @@
       if (typeof HNP.saveAthletePlan === 'function') HNP.saveAthletePlan(coachId, next);
       if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'paid');
       if (typeof HNP.markSpecializedDiet === 'function') HNP.markSpecializedDiet(coachId);
+      if (typeof HNP.syncMyDietRemote === 'function') {
+        try { await HNP.syncMyDietRemote(); } catch (err) {
+          showDeskErr(err.message || 'خرید در حساب مشترک ذخیره نشد');
+          if (status) status.hidden = true;
+          return;
+        }
+      }
       showDeskErr('');
       await paintAthleteDesk();
       return;
@@ -1164,6 +1184,12 @@
         return;
       }
       if (typeof HNP.setDietRequest === 'function') HNP.setDietRequest(coachId, 'requested');
+      if (typeof HNP.syncMyDietRemote === 'function') {
+        try { await HNP.syncMyDietRemote(); } catch (err) {
+          showDeskErr(err.message || 'درخواست در حساب مشترک ذخیره نشد');
+          return;
+        }
+      }
       showDeskErr('');
       await paintAthleteDesk();
       return;

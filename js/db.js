@@ -88,5 +88,18 @@
       p_token: token,
       p_profile: profile && typeof profile === 'object' ? profile : {},
     }),
+    saveMyDiet: (token, dietRequests, athletePlans, specializedDiet) => rpc('hnp_save_my_diet', {
+      p_token: token,
+      p_diet_requests: dietRequests && typeof dietRequests === 'object' ? dietRequests : {},
+      p_athlete_plans: athletePlans && typeof athletePlans === 'object' ? athletePlans : {},
+      p_specialized_diet: specializedDiet && typeof specializedDiet === 'object' ? specializedDiet : {},
+    }),
+    coachSaveAthleteDiet: (token, athleteId, coachIds, dietRequests, athletePlans) => rpc('hnp_coach_save_athlete_diet', {
+      p_token: token,
+      p_athlete_id: athleteId,
+      p_coach_ids: coachIds || [],
+      p_diet_requests: dietRequests && typeof dietRequests === 'object' ? dietRequests : {},
+      p_athlete_plans: athletePlans && typeof athletePlans === 'object' ? athletePlans : {},
+    }),
   };
 })();

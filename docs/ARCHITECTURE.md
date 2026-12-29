@@ -51,12 +51,13 @@ server/index.js
 | 2026-08-23 | Nutrition Facts table + per-item sugar + BMI on results | Owner request; BMI is client-only, not medical diagnosis |
 | 2026-10-26 | Trilingual UI (FA / EN / AR) with one language at a time | Owner request; preference stored in localStorage |
 | 2026-12-29 | Git coach connection uses shared Supabase tables | Athlete phone and coach laptop must see the same request, accept, and roster |
+| 2026-12-29 | Git specialized diet cycle uses the same shared store | Coach desk must see a diet request sent from another device |
 
 ## Data stores
 
 - Local Node keeps accounts, sessions, coach links, and purchases in `server/data/app.json`
 - GitHub Pages has no Node process. Coach catalog already uses Supabase table `coaches`
-- Git accounts, profile names, and coach-athlete connection now use Supabase tables `app_users`, `app_sessions`, `coach_capacity`
+- Git accounts, profile names, coach-athlete connection, and specialized diet requests now use Supabase tables `app_users`, `app_sessions`, `coach_capacity`
 - Browser calls security-definer RPCs in `js/db.js`. Password hashes stay off public table reads
 - Schema for that shared store: `server/supabase-app.sql`
 - Later main server should keep the same Supabase tables and put Node in front of them

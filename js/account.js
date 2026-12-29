@@ -685,9 +685,12 @@ const HNP = (() => {
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : (prev.ownedSport || {}),
       ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : (prev.ownedDiet || {}),
       profile: nextProfile,
+      dietRequests: user.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests : (prev.dietRequests || {}),
+      athletePlans: user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : (prev.athletePlans || {}),
+      specializedDiet: user.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : (prev.specializedDiet || {}),
       premium: Boolean(user.premium || user.subscriptionUntil || prev.premium),
       subscriptionUntil: user.subscriptionUntil || prev.subscriptionUntil || null,
-      planTaken: Boolean(user.planTaken || prev.planTaken),
+      planTaken: Boolean(user.planTaken || prev.planTaken || Object.keys(user.specializedDiet || prev.specializedDiet || {}).length),
     };
     saveUsers(users);
     const session = getSession() || {};
@@ -708,6 +711,9 @@ const HNP = (() => {
         ownedSport: users[email].ownedSport,
         ownedDiet: users[email].ownedDiet,
         profile: users[email].profile,
+        dietRequests: users[email].dietRequests,
+        athletePlans: users[email].athletePlans,
+        specializedDiet: users[email].specializedDiet,
         planTaken: users[email].planTaken,
         dbToken: extra?.dbToken || session.dbToken || '',
       });
@@ -733,6 +739,9 @@ const HNP = (() => {
         profile: user.profile && typeof user.profile === 'object' ? user.profile : (prev.profile || {}),
         ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : (prev.ownedSport || {}),
         ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : (prev.ownedDiet || {}),
+        dietRequests: user.dietRequests && typeof user.dietRequests === 'object' ? user.dietRequests : (prev.dietRequests || {}),
+        athletePlans: user.athletePlans && typeof user.athletePlans === 'object' ? user.athletePlans : (prev.athletePlans || {}),
+        specializedDiet: user.specializedDiet && typeof user.specializedDiet === 'object' ? user.specializedDiet : (prev.specializedDiet || {}),
       };
     });
     saveUsers(users);
@@ -766,6 +775,9 @@ const HNP = (() => {
     const pendingBefore = localBefore.coachRequest && typeof localBefore.coachRequest === 'object' ? localBefore.coachRequest : null;
     const localPremium = Boolean(localBefore.premium || (localBefore.subscriptionUntil && Number(localBefore.subscriptionUntil) > Date.now()));
     const localUntil = localBefore.subscriptionUntil || null;
+    const localDietBefore = localBefore.dietRequests && typeof localBefore.dietRequests === 'object' ? localBefore.dietRequests : {};
+    const localPlansBefore = localBefore.athletePlans && typeof localBefore.athletePlans === 'object' ? localBefore.athletePlans : {};
+    const localSpecialBefore = localBefore.specializedDiet && typeof localBefore.specializedDiet === 'object' ? localBefore.specializedDiet : {};
     applyRemoteUser(remoteUser, { dbToken: data?.token || '' });
     let coach = null;
     if (window.HNP_SUPA && HNP_SUPA.ready()) {
@@ -792,15 +804,68 @@ const HNP = (() => {
         applyRemoteUser(synced, { dbToken: data.token });
       } catch { /* local premium stays on this device until the next sync */ }
     }
+    if (data?.token && remoteUser.role !== 'coach') {
+      await pushLocalDietIfRemoteEmpty(data.token, remoteUser, localDietBefore, localPlansBefore, localSpecialBefore);
+    }
     return { created: Boolean(data?.created || mode === 'signup'), user: currentUser() };
+  }
+
+  function dietMapEmpty(map) {
+    return !map || typeof map !== 'object' || !Object.keys(map).length;
+  }
+
+  async function pushLocalDietIfRemoteEmpty(token, remoteUser, localDiet, localPlans, localSpecial) {
+    if (!token || typeof HNP_DB.saveMyDiet !== 'function') return currentUser();
+    const remoteDiet = remoteUser?.dietRequests && typeof remoteUser.dietRequests === 'object' ? remoteUser.dietRequests : {};
+    const remotePlans = remoteUser?.athletePlans && typeof remoteUser.athletePlans === 'object' ? remoteUser.athletePlans : {};
+    const remoteSpecial = remoteUser?.specializedDiet && typeof remoteUser.specializedDiet === 'object' ? remoteUser.specializedDiet : {};
+    if (!dietMapEmpty(remoteDiet) || !dietMapEmpty(remotePlans) || !dietMapEmpty(remoteSpecial)) return currentUser();
+    if (dietMapEmpty(localDiet) && dietMapEmpty(localPlans) && dietMapEmpty(localSpecial)) return currentUser();
+    try {
+      const saved = await HNP_DB.saveMyDiet(token, localDiet || {}, localPlans || {}, localSpecial || {});
+      return applyRemoteUser(saved, { dbToken: token });
+    } catch {
+      return currentUser();
+    }
+  }
+
+  async function syncMyDietRemote() {
+    if (!useRemoteDb()) return currentUser();
+    const token = dbToken();
+    if (!token) throw new Error('برای همگام‌سازی حساب، یک‌بار خارج شو و دوباره وارد شو');
+    const user = currentUser() || {};
+    const remote = await HNP_DB.saveMyDiet(token, user.dietRequests || {}, user.athletePlans || {}, user.specializedDiet || {});
+    return applyRemoteUser(remote, { dbToken: token });
+  }
+
+  async function syncAthleteDietRemote(athleteId, coachIds) {
+    if (!useRemoteDb()) return null;
+    const token = dbToken();
+    if (!token) throw new Error('برای همگام‌سازی حساب، یک‌بار خارج شو و دوباره وارد شو');
+    const email = findUserEmailByAthleteId(athleteId);
+    const user = email ? (getUsers()[email] || {}) : {};
+    const remote = await HNP_DB.coachSaveAthleteDiet(
+      token,
+      athleteId,
+      coachIdList(coachIds),
+      user.dietRequests || {},
+      user.athletePlans || {}
+    );
+    cacheRemoteUsers([remote]);
+    return remote;
   }
 
   async function pullRemoteUser() {
     if (!useRemoteDb()) return currentUser();
     const token = dbToken();
     if (!token) return currentUser();
+    const local = currentUser() || {};
     const remote = await HNP_DB.me(token);
-    return applyRemoteUser(remote, { dbToken: token });
+    applyRemoteUser(remote, { dbToken: token });
+    if (remote?.role !== 'coach') {
+      await pushLocalDietIfRemoteEmpty(token, remote, local.dietRequests || {}, local.athletePlans || {}, local.specializedDiet || {});
+    }
+    return currentUser();
   }
 
   async function pullCoachDesk(coachIds) {
@@ -2247,6 +2312,8 @@ const HNP = (() => {
     requestCoach,
     useRemoteDb,
     pullRemoteUser,
+    syncMyDietRemote,
+    syncAthleteDietRemote,
     pullCoachDesk,
     pullCoachCapacity,
     requestCoachRemote,

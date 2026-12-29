@@ -18,6 +18,9 @@ create table if not exists public.app_users (
   owned_sport jsonb not null default '{}'::jsonb,
   owned_diet jsonb not null default '{}'::jsonb,
   profile jsonb not null default '{}'::jsonb,
+  diet_requests jsonb not null default '{}'::jsonb,
+  athlete_plans jsonb not null default '{}'::jsonb,
+  specialized_diet jsonb not null default '{}'::jsonb,
   premium boolean not null default false,
   subscription_until bigint,
   plan_taken boolean not null default false,
@@ -74,6 +77,9 @@ as $$
     'ownedSport', coalesce(p_user.owned_sport, '{}'::jsonb),
     'ownedDiet', coalesce(p_user.owned_diet, '{}'::jsonb),
     'profile', coalesce(p_user.profile, '{}'::jsonb),
+    'dietRequests', coalesce(p_user.diet_requests, '{}'::jsonb),
+    'athletePlans', coalesce(p_user.athlete_plans, '{}'::jsonb),
+    'specializedDiet', coalesce(p_user.specialized_diet, '{}'::jsonb),
     'premium', p_user.premium,
     'subscriptionUntil', p_user.subscription_until,
     'planTaken', p_user.plan_taken
@@ -336,6 +342,8 @@ declare
   rec public.app_users;
   prev text;
   req jsonb;
+  diet jsonb;
+  current_req jsonb;
 begin
   rec := public.hnp_user_by_token(p_token);
   if rec.email is null then
@@ -343,6 +351,7 @@ begin
   end if;
   prev := coalesce(rec.coach_id, '');
   req := coalesce(rec.coach_request, '{}'::jsonb);
+  diet := coalesce(rec.diet_requests, '{}'::jsonb);
   if req ->> 'status' in ('pending', 'rejected') then
     req := null;
   elsif prev <> '' then
@@ -354,12 +363,26 @@ begin
       'endedAt', (extract(epoch from now()) * 1000)::bigint,
       'reason', ''
     );
+    current_req := diet -> prev;
+    if current_req ->> 'status' in ('requested', 'seen', 'preparing', 'sent', 'ready', 'paid') then
+      diet := jsonb_set(
+        diet,
+        array[prev],
+        current_req || jsonb_build_object(
+          'status', 'declined',
+          'declinedBy', 'athlete',
+          'declinedAt', (extract(epoch from now()) * 1000)::bigint
+        ),
+        true
+      );
+    end if;
   else
     req := null;
   end if;
   update public.app_users
     set coach_id = null,
         coach_request = req,
+        diet_requests = diet,
         updated_at = now()
     where email = rec.email
     returning * into rec;
@@ -654,3 +677,120 @@ end;
 $$;
 
 grant execute on function public.hnp_save_profile(text, jsonb) to anon, authenticated;
+
+alter table public.app_users add column if not exists diet_requests jsonb not null default '{}'::jsonb;
+alter table public.app_users add column if not exists athlete_plans jsonb not null default '{}'::jsonb;
+alter table public.app_users add column if not exists specialized_diet jsonb not null default '{}'::jsonb;
+
+create or replace function public.hnp_public_user(p_user public.app_users)
+returns jsonb
+language sql
+stable
+as $$
+  select jsonb_build_object(
+    'id', p_user.id,
+    'email', p_user.email,
+    'phone', p_user.phone,
+    'name', p_user.name,
+    'role', p_user.role,
+    'admin', p_user.admin or public.hnp_is_admin_email(p_user.email),
+    'coachId', p_user.coach_id,
+    'coachDeskId', p_user.coach_desk_id,
+    'coachRequest', p_user.coach_request,
+    'ownedSport', coalesce(p_user.owned_sport, '{}'::jsonb),
+    'ownedDiet', coalesce(p_user.owned_diet, '{}'::jsonb),
+    'profile', coalesce(p_user.profile, '{}'::jsonb),
+    'dietRequests', coalesce(p_user.diet_requests, '{}'::jsonb),
+    'athletePlans', coalesce(p_user.athlete_plans, '{}'::jsonb),
+    'specializedDiet', coalesce(p_user.specialized_diet, '{}'::jsonb),
+    'premium', p_user.premium,
+    'subscriptionUntil', p_user.subscription_until,
+    'planTaken', p_user.plan_taken
+  );
+$$;
+
+create or replace function public.hnp_save_my_diet(
+  p_token text,
+  p_diet_requests jsonb,
+  p_athlete_plans jsonb,
+  p_specialized_diet jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  rec public.app_users;
+begin
+  rec := public.hnp_user_by_token(p_token);
+  if rec.email is null then
+    raise exception 'وارد شو';
+  end if;
+  if rec.role = 'coach' then
+    raise exception 'رژیم تخصصی فقط برای ورزشکار است';
+  end if;
+  update public.app_users
+    set diet_requests = coalesce(p_diet_requests, '{}'::jsonb),
+        athlete_plans = coalesce(p_athlete_plans, '{}'::jsonb),
+        specialized_diet = coalesce(p_specialized_diet, '{}'::jsonb),
+        plan_taken = plan_taken or (coalesce(p_specialized_diet, '{}'::jsonb) <> '{}'::jsonb),
+        updated_at = now()
+    where email = rec.email
+    returning * into rec;
+  return public.hnp_public_user(rec);
+end;
+$$;
+
+create or replace function public.hnp_coach_save_athlete_diet(
+  p_token text,
+  p_athlete_id text,
+  p_coach_ids text[],
+  p_diet_requests jsonb,
+  p_athlete_plans jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  rec public.app_users;
+  athlete public.app_users;
+  ids text[] := coalesce(p_coach_ids, array[]::text[]);
+begin
+  rec := public.hnp_user_by_token(p_token);
+  if rec.email is null then
+    raise exception 'وارد شو';
+  end if;
+  if not (rec.admin or public.hnp_is_admin_email(rec.email) or rec.role = 'coach' or coalesce(rec.coach_desk_id, '') <> '') then
+    raise exception 'این صفحه فقط برای مربی یا ادمین است';
+  end if;
+  if array_length(ids, 1) is null then
+    ids := array[coalesce(rec.coach_desk_id, '')];
+  end if;
+  select * into athlete
+  from public.app_users
+  where role <> 'coach'
+    and (id = p_athlete_id or email = lower(trim(coalesce(p_athlete_id, ''))))
+  limit 1;
+  if athlete.email is null then
+    raise exception 'ورزشکار پیدا نشد';
+  end if;
+  if coalesce(athlete.coach_id, '') = '' or not (athlete.coach_id = any(ids)) then
+    if not (rec.admin or public.hnp_is_admin_email(rec.email)) then
+      raise exception 'این ورزشکار مال تو نیست';
+    end if;
+  end if;
+  update public.app_users
+    set diet_requests = coalesce(p_diet_requests, diet_requests),
+        athlete_plans = coalesce(p_athlete_plans, athlete_plans),
+        updated_at = now()
+    where email = athlete.email
+    returning * into athlete;
+  return public.hnp_public_user(athlete);
+end;
+$$;
+
+grant execute on function public.hnp_save_my_diet(text, jsonb, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.hnp_coach_save_athlete_diet(text, text, text[], jsonb, jsonb) to anon, authenticated;

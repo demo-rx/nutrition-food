@@ -56,10 +56,10 @@
   </div>
   <script src="js/config.js?v=db1"></script>
   <script src="js/supabase.js"></script>
-  <script src="js/db.js?v=db3"></script>
+  <script src="js/db.js?v=db4"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=db3"></script>
-  <script src="js/athlete-coach.js?v=us04git"></script>
+  <script src="js/account.js?v=db4"></script>
+  <script src="js/athlete-coach.js?v=db4"></script>
   <script>
     const STATUS = {
       followed: 'مطابق برنامه',
@@ -1037,6 +1037,9 @@
         if (typeof HNP.patchAthleteDietRequest === 'function') {
           athlete.dietRequest = HNP.patchAthleteDietRequest(athlete.id, athlete.coachId || coachId, 'seen');
         }
+        if (typeof HNP.syncAthleteDietRemote === 'function') {
+          try { await HNP.syncAthleteDietRemote(athlete.id, [athlete.coachId, coachId]); } catch (err) { showErr(err.message || 'دیدن درخواست در حساب مشترک ذخیره نشد'); }
+        }
         return;
       }
       const res = await fetch('/api/coach/diet-request-seen', {
@@ -1059,6 +1062,12 @@
             nextStatus,
             nextStatus === 'declined' ? { declinedBy: 'coach' } : {}
           );
+        }
+        if (typeof HNP.syncAthleteDietRemote === 'function') {
+          try { await HNP.syncAthleteDietRemote(athlete.id, [athlete.coachId, coachId]); } catch (err) {
+            showErr(err.message || 'وضعیت درخواست در حساب مشترک ذخیره نشد');
+            return;
+          }
         }
         paintAthletes();
         return;
@@ -1125,6 +1134,12 @@
         const coachKey = athlete.coachId || coachId;
         if (typeof HNP.saveAthletePlanFor === 'function') {
           HNP.saveAthletePlanFor(athlete.id, coachKey, plan, { ...(athlete.dietRequest || {}), status: plan.dietBought ? 'paid' : 'sent', readyAt: Date.now(), at: (athlete.dietRequest && athlete.dietRequest.at) || Date.now() });
+        }
+        if (typeof HNP.syncAthleteDietRemote === 'function') {
+          try { await HNP.syncAthleteDietRemote(athlete.id, [athlete.coachId, coachId, coachKey]); } catch (err) {
+            showErr(err.message || 'برنامه در حساب مشترک ذخیره نشد');
+            return;
+          }
         }
         showErr('');
         athlete.athletePlan = assignedPlanView(plan);

@@ -458,7 +458,7 @@
 .desk-request-row {
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.7rem;
   border: 0;
@@ -469,9 +469,16 @@
   color: inherit;
   cursor: pointer;
 }
+.desk-request-row > span:first-child {
+  min-width: 0;
+  flex: 1;
+}
 .desk-request-row strong {
   display: block;
   color: var(--green-900);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .desk-request-row span span {
   display: block;
@@ -507,10 +514,24 @@ body.coach-desk main.pad {
   gap: 0.35rem 0.7rem;
   margin: 0.55rem 0 0.8rem;
 }
+.desk-profile-grid .is-wide {
+  grid-column: 1 / -1;
+}
 .desk-profile-grid span {
   display: block;
   color: #4b5563;
   font-size: 0.82rem;
+}
+.desk-profile-grid strong {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.45;
+}
+.desk-profile-grid strong[dir="ltr"] {
+  text-align: right;
+  unicode-bidi: plaintext;
 }
 .desk-request-actions {
   display: flex;
@@ -575,6 +596,13 @@ body.coach-desk main.pad {
   font-family: inherit;
   text-align: right;
   color: inherit;
+}
+.desk-roster-item strong {
+  display: block;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .desk-roster-item span { color: #4b5563; font-size: 0.82rem; }
 .desk-roster-item.is-on { border-color: var(--green-600); background: #f0fdf4; }

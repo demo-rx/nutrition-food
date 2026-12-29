@@ -40,11 +40,12 @@
       </nav>
     </main>
   </div>
-  <script src="js/config.js"></script>
+  <script src="js/config.js?v=db1"></script>
   <script src="js/supabase.js"></script>
-    <script src="js/account.js?v=us05c"></script>
+  <script src="js/db.js?v=db1"></script>
+    <script src="js/account.js?v=db1"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=us05"></script>
+  <script src="js/coaches-api.js?v=db1"></script>
   <script>
     const PAGE_SIZE = 4;
     let ranked = [];
@@ -370,6 +371,9 @@
     });
 
     async function refreshMe() {
+      if (typeof HNP.pullRemoteUser === 'function') {
+        try { await HNP.pullRemoteUser(); } catch { /* keep local session if pull fails */ }
+      }
       const user = HNP.currentUser() || {};
       if (!user.token) return;
       try {

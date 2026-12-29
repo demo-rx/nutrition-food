@@ -2,6 +2,11 @@
 
 Newest entries first.
 
+## 2026-12-29
+
+- Git login, coach connection request, accept/reject, capacity, and student roster read and write a shared Supabase store so phone and laptop stay in sync
+- Local Node still uses `server/data/app.json`
+
 ## 2026-10-26
 
 - Athlete snacks: morning, afternoon, night/post-workout

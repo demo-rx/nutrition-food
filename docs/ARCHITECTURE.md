@@ -50,12 +50,23 @@ server/index.js
 | 2026-08-12 | Bilingual UI (FA + EN) on scan page | Owner preference |
 | 2026-08-23 | Nutrition Facts table + per-item sugar + BMI on results | Owner request; BMI is client-only, not medical diagnosis |
 | 2026-10-26 | Trilingual UI (FA / EN / AR) with one language at a time | Owner request; preference stored in localStorage |
+| 2026-12-29 | Git coach connection uses shared Supabase tables | Athlete phone and coach laptop must see the same request, accept, and roster |
+
+## Data stores
+
+- Local Node keeps accounts, sessions, coach links, and purchases in `server/data/app.json`
+- GitHub Pages has no Node process. Coach catalog already uses Supabase table `coaches`
+- Git accounts and coach-athlete connection now use Supabase tables `app_users`, `app_sessions`, `coach_capacity`
+- Browser calls security-definer RPCs in `js/db.js`. Password hashes stay off public table reads
+- Schema for that shared store: `server/supabase-app.sql`
+- Later main server should keep the same Supabase tables and put Node in front of them
 
 ## Security Notes
 
 - API keys live in `server/.env` only — never in frontend
 - Camera requires HTTPS or localhost
 - Max upload 8MB
+- Frontend uses the Supabase publishable key only. Never put the service role key in `js/config.js`
 
 ## Future (not built yet)
 

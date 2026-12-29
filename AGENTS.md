@@ -52,7 +52,8 @@ nutritionPlan/
 │   ├── i18n.js             ← FA / EN / AR translations + language switcher
 │   ├── bmi.js              ← BMI calculator on landing
 │   ├── reports.js          ← Week/month/6-month/year reports + charts
-│   ├── account.js          ← Demo login / premium / planner storage
+│   ├── account.js          ← Login / premium / planner storage
+│   ├── db.js               ← Git shared Supabase RPCs for accounts and coach links
 │   ├── plan.js             ← Planner, facts, BMI page
 │   └── scan.js             ← Camera, upload, API call, results
 ├── assets/
@@ -60,6 +61,7 @@ nutritionPlan/
 │   └── logo-icon.svg
 ├── server/
 │   ├── index.js            ← Express server + static files
+│   ├── supabase-app.sql    ← Shared Git/server account and connection schema
 │   ├── analyzeFood.js      ← Gemini Vision integration
 │   ├── mockAnalyze.js      ← Demo data when no API key
 │   ├── package.json

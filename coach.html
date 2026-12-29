@@ -149,12 +149,13 @@
       </section>
     </main>
   </div>
-  <script src="js/config.js?v=96"></script>
+  <script src="js/config.js?v=db1"></script>
   <script src="js/supabase.js?v=96"></script>
+  <script src="js/db.js?v=db1"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=us06"></script>
+  <script src="js/account.js?v=db1"></script>
   <script src="js/ads.js?v=2"></script>
-  <script src="js/coaches-api.js?v=us06"></script>
+  <script src="js/coaches-api.js?v=db1"></script>
   <script>
     const id = new URLSearchParams(location.search).get('id');
     const token = () => (HNP.currentUser() || {}).token;
@@ -465,6 +466,9 @@
       }).join('');
     }
     async function load() {
+      if (typeof HNP.pullRemoteUser === 'function') {
+        try { await HNP.pullRemoteUser(); } catch { /* keep local session if pull fails */ }
+      }
       const c = id ? await HNP_COACHES.getCoach(id) : null;
       if (!c) {
         document.getElementById('title').textContent = 'مربی پیدا نشد';

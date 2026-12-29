@@ -209,10 +209,11 @@
     </a>
   </nav>
 
-  <script src="js/config.js?v=109"></script>
+  <script src="js/config.js?v=db1"></script>
   <script src="js/supabase.js?v=109"></script>
+  <script src="js/db.js?v=db1"></script>
   <script src="js/i18n.js?v=109"></script>
-  <script src="js/account.js?v=us05c"></script>
+  <script src="js/account.js?v=db1"></script>
   <script src="js/ads.js?v=2"></script>
   <script src="js/pwa.js?v=109"></script>
   <script src="js/notices.js?v=diet-rev2"></script>
@@ -296,6 +297,13 @@
     paintUserHead(user);
     ensureAdminSession();
     (async () => {
+      if (typeof HNP.pullRemoteUser === 'function') {
+        try {
+          user = await HNP.pullRemoteUser();
+          paintRolePills(user);
+          paintUserHead(user);
+        } catch { /* keep local session if pull fails */ }
+      }
       if (!user?.email || !window.HNP_SUPA) return;
       if (user.admin) return;
       if (user.coachDeskId || user.role === 'coach' || HNP.getRole() === 'coach') {

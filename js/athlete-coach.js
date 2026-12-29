@@ -118,6 +118,9 @@
   }
 
   async function loadFollowup() {
+    if (isStaticHost() && window.HNP && typeof HNP.pullRemoteUser === 'function') {
+      try { await HNP.pullRemoteUser(); } catch { /* keep local session if pull fails */ }
+    }
     let user = viewer();
     if (!user || user.role === 'coach' || user.coachDeskId && user.role !== 'athlete') {
       return { user, coach: null, note: null, coachId: '' };

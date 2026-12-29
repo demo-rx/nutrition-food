@@ -6,7 +6,7 @@
   <title>میز کار مربی | Healthy Nutrition Plan</title>
   <link rel="stylesheet" href="css/app.css?v=ux-scroll2">
   <link rel="stylesheet" href="css/plan.css">
-  <link rel="stylesheet" href="css/platform.css?v=us04e">
+  <link rel="stylesheet" href="css/platform.css?v=name1">
   <link rel="icon" type="image/png" href="/assets/logo-mark.png">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
@@ -54,10 +54,11 @@
       </div>
     </main>
   </div>
-  <script src="js/config.js"></script>
+  <script src="js/config.js?v=db1"></script>
   <script src="js/supabase.js"></script>
+  <script src="js/db.js?v=db1"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/account.js?v=us05c"></script>
+  <script src="js/account.js?v=db1"></script>
   <script src="js/athlete-coach.js?v=us04git"></script>
   <script>
     const STATUS = {
@@ -405,7 +406,11 @@
             </button>
             <div class="desk-request-body"${open ? '' : ' hidden'}>
               <div class="desk-profile-grid">
-                ${profileBits(item).map((row) => `<div><span>${esc(row[0])}</span><strong>${esc(row[1])}</strong></div>`).join('') || '<p class="note">پروفایل اولیه هنوز کامل نشده. نام و ایمیل همین درخواست کافی است تا تصمیم بگیری.</p>'}
+                ${profileBits(item).map((row) => {
+                  const wide = row[0] === 'نام' || row[0] === 'ایمیل';
+                  const ltr = row[0] === 'ایمیل' || row[0] === 'تلفن';
+                  return `<div class="${wide ? 'is-wide' : ''}"><span>${esc(row[0])}</span><strong${ltr ? ' dir="ltr"' : ''}>${esc(row[1])}</strong></div>`;
+                }).join('') || '<p class="note">پروفایل اولیه هنوز کامل نشده. نام و ایمیل همین درخواست کافی است تا تصمیم بگیری.</p>'}
               </div>
               <label class="desk-field">دلیل رد درخواست
                 <textarea data-reject-reason="${esc(item.id)}" maxlength="400" placeholder="مثلاً ظرفیت این ماه پر است یا هدف ورزشکار با تخصص من یکی نیست"></textarea>
@@ -456,9 +461,11 @@
       const raw = String(document.getElementById('capacity-input')?.value || '').trim();
       const studentCapacity = raw === '' ? 0 : Number(raw);
       if (isStaticHost() || !token()) {
-        const saved = typeof HNP.setCoachCapacity === 'function'
-          ? HNP.setCoachCapacity(coachId || review?.coach?.id || '', studentCapacity)
-          : { ok: false, error: 'ظرفیت ذخیره نشد' };
+        const saved = typeof HNP.setCoachCapacityRemote === 'function'
+          ? await HNP.setCoachCapacityRemote(coachId || review?.coach?.id || '', studentCapacity)
+          : (typeof HNP.setCoachCapacity === 'function'
+            ? HNP.setCoachCapacity(coachId || review?.coach?.id || '', studentCapacity)
+            : { ok: false, error: 'ظرفیت ذخیره نشد' });
         if (!saved.ok) {
           showErr(saved.error || 'ظرفیت ذخیره نشد');
           return;
@@ -523,8 +530,8 @@
       if (isStaticHost() || !token()) {
         const deskIds = [coachId, review?.coach?.id].filter(Boolean);
         const result = accept
-          ? (typeof HNP.acceptCoachRequest === 'function' ? HNP.acceptCoachRequest(athleteIdValue, deskIds) : { ok: false, error: 'پذیرش انجام نشد' })
-          : (typeof HNP.rejectCoachRequest === 'function' ? HNP.rejectCoachRequest(athleteIdValue, deskIds, reason) : { ok: false, error: 'رد درخواست انجام نشد' });
+          ? (typeof HNP.acceptCoachRequestRemote === 'function' ? await HNP.acceptCoachRequestRemote(athleteIdValue, deskIds) : (typeof HNP.acceptCoachRequest === 'function' ? HNP.acceptCoachRequest(athleteIdValue, deskIds) : { ok: false, error: 'پذیرش انجام نشد' }))
+          : (typeof HNP.rejectCoachRequestRemote === 'function' ? await HNP.rejectCoachRequestRemote(athleteIdValue, deskIds, reason) : (typeof HNP.rejectCoachRequest === 'function' ? HNP.rejectCoachRequest(athleteIdValue, deskIds, reason) : { ok: false, error: 'رد درخواست انجام نشد' }));
         if (!result.ok) {
           if (status) {
             status.hidden = false;
@@ -1304,8 +1311,13 @@
       }
 
       if (isStaticHost() || !token()) {
-        let coachName = viewer.name || 'مربی';
-        let deskId = viewer.coachDeskId || '';
+        let deskErr = '';
+        if (typeof HNP.pullRemoteUser === 'function') {
+          try { await HNP.pullRemoteUser(); } catch (err) { deskErr = err.message || 'حساب از دیتابیس خوانده نشد'; }
+        }
+        const fresh = HNP.currentUser() || viewer;
+        let coachName = fresh.name || viewer.name || 'مربی';
+        let deskId = fresh.coachDeskId || viewer.coachDeskId || '';
         const deskIds = [];
         if (window.HNP_SUPA && viewer.email) {
           try {
@@ -1335,8 +1347,12 @@
           /* catalog optional */
         }
         if (deskId) deskIds.push(deskId);
+        if (fresh.coachDeskId) deskIds.push(fresh.coachDeskId);
         if (viewer.coachDeskId) deskIds.push(viewer.coachDeskId);
         coachId = deskId || coachId;
+        if (typeof HNP.pullCoachDesk === 'function') {
+          try { await HNP.pullCoachDesk(deskIds); } catch (err) { deskErr = err.message || 'فهرست شاگرد از دیتابیس خوانده نشد'; }
+        }
         const athletes = typeof HNP.coachAthletes === 'function' ? HNP.coachAthletes(deskIds) : [];
         const connectionRequests = typeof HNP.coachConnectionRequests === 'function' ? HNP.coachConnectionRequests(deskIds) : [];
         const studentCapacity = typeof HNP.studentCapacityOf === 'function' ? HNP.studentCapacityOf(coachId) : 0;
@@ -1356,7 +1372,7 @@
           staticHost: true,
         };
         athleteId = '';
-        showErr('');
+        showErr(deskErr);
         paintDeskChrome(review);
         return;
       }

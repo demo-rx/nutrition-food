@@ -276,6 +276,12 @@
     const coachId = String(id || '').trim();
     if (!coachId) return { ok: false, error: 'مربی مشخص نیست' };
     if (isStaticHost() || !token) {
+      if (window.HNP && typeof HNP.pullRemoteUser === 'function') {
+        try { await HNP.pullRemoteUser(); } catch { /* keep local session if pull fails */ }
+      }
+      if (window.HNP && typeof HNP.pullCoachCapacity === 'function') {
+        try { await HNP.pullCoachCapacity(coachId); } catch { /* capacity stays local */ }
+      }
       if (window.HNP && typeof HNP.tookSpecializedDiet === 'function' && HNP.tookSpecializedDiet(coachId)) {
         return { ok: false, error: 'رژیم تخصصی گرفتی. دیگر رژیم عمومی این مربی را نمی‌گیری' };
       }
@@ -291,7 +297,12 @@
       if (window.HNP && typeof HNP.coachHasCapacity === 'function' && !HNP.coachHasCapacity(coachId)) {
         return { ok: false, error: 'ظرفیت پذیرش شاگرد این مربی پر است' };
       }
-      if (window.HNP && typeof HNP.requestCoach === 'function') HNP.requestCoach(coachId);
+      try {
+        if (window.HNP && typeof HNP.requestCoachRemote === 'function') await HNP.requestCoachRemote(coachId);
+        else if (window.HNP && typeof HNP.requestCoach === 'function') HNP.requestCoach(coachId);
+      } catch (err) {
+        return { ok: false, error: err.message || 'درخواست اتصال ثبت نشد' };
+      }
       return { ok: true, static: true, pending: true };
     }
     try {
@@ -318,7 +329,12 @@
 
   async function clearCoach(token) {
     if (isStaticHost() || !token) {
-      if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
+      try {
+        if (window.HNP && typeof HNP.clearCoachRemote === 'function') await HNP.clearCoachRemote();
+        else if (window.HNP && typeof HNP.setMyCoach === 'function') HNP.setMyCoach(null);
+      } catch (err) {
+        return { ok: false, error: err.message || 'قطع اتصال انجام نشد' };
+      }
       return { ok: true, static: true };
     }
     try {

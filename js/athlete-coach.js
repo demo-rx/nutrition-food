@@ -1468,6 +1468,7 @@
       : '<p class="my-coach-empty">برنامه ورزشی امروز در فایل مربی پیدا نشد.</p>';
     const assignedDiet = state.athletePlan?.dietStatus || '';
     const canAddDiet = false;
+    const todayPlanHref = `plan.html?date=${encodeURIComponent(HNP.dateKey(new Date()))}`;
     box.innerHTML = `
       <section class="athlete-desk-card">
         <div class="my-coach-head">
@@ -1486,6 +1487,10 @@
       <section class="athlete-desk-card">
         <h3>غذای امروز</h3>
         ${dietHtml}
+        <p class="note">بقیه برنامه غذایی، از جمله روزهای بعد و انتخاب‌های هر وعده، در پلنر است.</p>
+        <div class="my-coach-actions">
+          <a class="btn btn-primary" href="${todayPlanHref}">دیدن بقیه در پلنر</a>
+        </div>
         ${canAddDiet ? '<button type="button" class="btn btn-primary" id="btn-add-diet">اضافه کن به پلنر غذاییم</button>' : ''}
         <p class="note" id="desk-plan-status" hidden></p>
       </section>

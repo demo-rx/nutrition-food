@@ -622,3 +622,35 @@ end;
 $$;
 
 grant execute on function public.hnp_sync_subscription(text, boolean, bigint) to anon, authenticated;
+
+create or replace function public.hnp_save_profile(
+  p_token text,
+  p_profile jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  rec public.app_users;
+  v_profile jsonb := coalesce(p_profile, '{}'::jsonb);
+  v_name text;
+begin
+  rec := public.hnp_user_by_token(p_token);
+  if rec.email is null then
+    raise exception 'وارد شو';
+  end if;
+  v_name := trim(concat_ws(' ', nullif(trim(v_profile->>'firstName'), ''), nullif(trim(v_profile->>'lastName'), '')));
+  update public.app_users
+    set profile = v_profile,
+        name = case when v_name <> '' then left(v_name, 80) else name end,
+        phone = coalesce(nullif(trim(v_profile->>'phone'), ''), phone),
+        updated_at = now()
+    where email = rec.email
+    returning * into rec;
+  return public.hnp_public_user(rec);
+end;
+$$;
+
+grant execute on function public.hnp_save_profile(text, jsonb) to anon, authenticated;

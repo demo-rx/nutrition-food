@@ -669,12 +669,14 @@ const HNP = (() => {
     const prev = users[email] || {};
     const asAdmin = Boolean(user.admin || isAdminEmail(email));
     const adminName = asAdmin ? String(window.HNP_ADMIN_NAME || '').trim() : '';
+    const nextProfile = user.profile && typeof user.profile === 'object' ? user.profile : (prev.profile || {});
+    const profileName = [nextProfile.firstName, nextProfile.lastName].filter(Boolean).join(' ').trim();
     users[email] = {
       ...prev,
       id: user.id || prev.id || `local-${email}`,
       email,
       phone: user.phone || prev.phone || '',
-      name: adminName || user.name || prev.name || email,
+      name: profileName || adminName || user.name || prev.name || email,
       role: user.role || prev.role || 'athlete',
       admin: asAdmin,
       coachId: user.coachId || null,
@@ -682,7 +684,7 @@ const HNP = (() => {
       coachRequest: user.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null,
       ownedSport: user.ownedSport && typeof user.ownedSport === 'object' ? user.ownedSport : (prev.ownedSport || {}),
       ownedDiet: user.ownedDiet && typeof user.ownedDiet === 'object' ? user.ownedDiet : (prev.ownedDiet || {}),
-      profile: user.profile && typeof user.profile === 'object' ? user.profile : (prev.profile || {}),
+      profile: nextProfile,
       premium: Boolean(user.premium || user.subscriptionUntil || prev.premium),
       subscriptionUntil: user.subscriptionUntil || prev.subscriptionUntil || null,
       planTaken: Boolean(user.planTaken || prev.planTaken),
@@ -947,13 +949,13 @@ const HNP = (() => {
 
   function displayName(user = currentUser()) {
     if (!user) return 'مهمان';
+    const profile = user.profile || {};
+    const fromProfile = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
+    if (fromProfile) return fromProfile;
     if (user.admin) {
       const adminName = String(window.HNP_ADMIN_NAME || user.name || '').trim();
       if (adminName) return adminName;
     }
-    const profile = user.profile || {};
-    const fromProfile = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
-    if (fromProfile) return fromProfile;
     return String(user.name || '').trim() || 'ورزشکار';
   }
 
@@ -1015,7 +1017,12 @@ const HNP = (() => {
         : [],
     };
     const full = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
-    if (session.token) {
+    if (useRemoteDb()) {
+      const token = dbToken();
+      if (!token) throw new Error('برای همگام‌سازی حساب، یک‌بار خارج شو و دوباره وارد شو');
+      const remote = await HNP_DB.saveProfile(token, profile);
+      applyRemoteUser(remote, { dbToken: token });
+    } else if (session.token) {
       const res = await fetch('/api/me/profile', {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },

@@ -439,6 +439,10 @@ function openPicker(id, btn) {
 if (!HNP.isLoggedIn()) {
   location.href = 'login.html?next=profile.html';
 } else {
+  (async () => {
+  if (typeof HNP.pullRemoteUser === 'function') {
+    try { await HNP.pullRemoteUser(); } catch { /* keep local profile if pull fails */ }
+  }
   document.getElementById('jalali-week').innerHTML = JALALI.WEEK.map((day) => `<span>${day}</span>`).join('');
   document.getElementById('jalali-pop').addEventListener('click', (e) => {
     const shift = e.target.closest('[data-shift]');
@@ -501,4 +505,5 @@ if (!HNP.isLoggedIn()) {
   }
   document.getElementById('out')?.addEventListener('click', doLogout);
   document.getElementById('out-top')?.addEventListener('click', doLogout);
+  })();
 }

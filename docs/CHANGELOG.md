@@ -4,6 +4,7 @@ Newest entries first.
 
 ## 2026-12-29
 
+- Git profile save writes first name, last name, and the rest of the profile to the shared store so the new name stays after refresh
 - Git login keeps a pending coach request and subscription, then writes them to the shared store so the coach sees the same athlete from another device
 - Git login, coach connection request, accept/reject, capacity, and student roster read and write a shared Supabase store so phone and laptop stay in sync
 - Local Node still uses `server/data/app.json`

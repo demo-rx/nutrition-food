@@ -56,7 +56,7 @@ server/index.js
 
 - Local Node keeps accounts, sessions, coach links, and purchases in `server/data/app.json`
 - GitHub Pages has no Node process. Coach catalog already uses Supabase table `coaches`
-- Git accounts and coach-athlete connection now use Supabase tables `app_users`, `app_sessions`, `coach_capacity`
+- Git accounts, profile names, and coach-athlete connection now use Supabase tables `app_users`, `app_sessions`, `coach_capacity`
 - Browser calls security-definer RPCs in `js/db.js`. Password hashes stay off public table reads
 - Schema for that shared store: `server/supabase-app.sql`
 - Later main server should keep the same Supabase tables and put Node in front of them

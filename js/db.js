@@ -84,5 +84,9 @@
       p_premium: Boolean(premium),
       p_until: until == null || until === '' ? null : Number(until),
     }),
+    saveProfile: (token, profile) => rpc('hnp_save_profile', {
+      p_token: token,
+      p_profile: profile && typeof profile === 'object' ? profile : {},
+    }),
   };
 })();

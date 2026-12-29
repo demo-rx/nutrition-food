@@ -79,5 +79,10 @@
       p_capacity: capacity,
     }),
     capacity: (coachId) => rpc('hnp_capacity', { p_coach_id: coachId }),
+    syncSubscription: (token, premium, until) => rpc('hnp_sync_subscription', {
+      p_token: token,
+      p_premium: Boolean(premium),
+      p_until: until == null || until === '' ? null : Number(until),
+    }),
   };
 })();

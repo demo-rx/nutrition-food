@@ -593,3 +593,32 @@ grant execute on function public.hnp_accept_request(text, text, text[]) to anon,
 grant execute on function public.hnp_reject_request(text, text, text[], text) to anon, authenticated;
 grant execute on function public.hnp_set_capacity(text, text, integer) to anon, authenticated;
 grant execute on function public.hnp_capacity(text) to anon, authenticated;
+
+create or replace function public.hnp_sync_subscription(
+  p_token text,
+  p_premium boolean,
+  p_until bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  rec public.app_users;
+begin
+  rec := public.hnp_user_by_token(p_token);
+  if rec.email is null then
+    raise exception 'وارد شو';
+  end if;
+  update public.app_users
+    set premium = coalesce(p_premium, false) or (p_until is not null and p_until > (extract(epoch from now()) * 1000)::bigint),
+        subscription_until = coalesce(p_until, subscription_until),
+        updated_at = now()
+    where email = rec.email
+    returning * into rec;
+  return public.hnp_public_user(rec);
+end;
+$$;
+
+grant execute on function public.hnp_sync_subscription(text, boolean, bigint) to anon, authenticated;

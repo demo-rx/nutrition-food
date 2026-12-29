@@ -394,6 +394,8 @@ const HNP = (() => {
     return users[email];
   }
 
+  let remoteDeskCache = null;
+
   function coachAthletes(coachId) {
     const ids = (Array.isArray(coachId) ? coachId : [coachId]).map((item) => String(item || '').trim()).filter(Boolean);
     if (!ids.length) return [];
@@ -402,6 +404,7 @@ const HNP = (() => {
       const user = users[email];
       const id = String(user?.coachId || '');
       if (!user || user.role === 'coach' || !ids.includes(id)) return null;
+      if (remoteDeskCache && !remoteDeskCache.athletes.has(email)) return null;
       const plan = athletePlanOf(id, user);
       let request = dietRequestOf(id, user);
       const cycle = dietCycle(request, plan);
@@ -531,7 +534,12 @@ const HNP = (() => {
   function connectedStudentCount(coachId) {
     const ids = coachIdList(coachId);
     if (!ids.length) return 0;
-    return Object.values(getUsers()).filter((user) => user && user.role !== 'coach' && ids.includes(String(user.coachId || ''))).length;
+    return Object.keys(getUsers()).filter((email) => {
+      const user = getUsers()[email];
+      if (!user || user.role === 'coach' || !ids.includes(String(user.coachId || ''))) return false;
+      if (remoteDeskCache && !remoteDeskCache.athletes.has(email)) return false;
+      return true;
+    }).length;
   }
 
   function coachHasCapacity(coachId) {
@@ -617,6 +625,7 @@ const HNP = (() => {
       const user = users[email];
       const req = user?.coachRequest && typeof user.coachRequest === 'object' ? user.coachRequest : null;
       if (!user || user.role === 'coach' || user.coachId) return null;
+      if (remoteDeskCache && !remoteDeskCache.requests.has(email)) return null;
       if (!req || req.status !== 'pending' || !ids.includes(String(req.coachId || ''))) return null;
       return { ...initialRequestProfile(user, email), requestedAt: req.at || null };
     }).filter(Boolean).sort((a, b) => Number(b.requestedAt || 0) - Number(a.requestedAt || 0));
@@ -751,6 +760,10 @@ const HNP = (() => {
       }
     }
     const remoteUser = data?.user || data;
+    const localBefore = getUsers()[localKey] || {};
+    const pendingBefore = localBefore.coachRequest && typeof localBefore.coachRequest === 'object' ? localBefore.coachRequest : null;
+    const localPremium = Boolean(localBefore.premium || (localBefore.subscriptionUntil && Number(localBefore.subscriptionUntil) > Date.now()));
+    const localUntil = localBefore.subscriptionUntil || null;
     applyRemoteUser(remoteUser, { dbToken: data?.token || '' });
     let coach = null;
     if (window.HNP_SUPA && HNP_SUPA.ready()) {
@@ -765,12 +778,17 @@ const HNP = (() => {
       applyRemoteUser({ ...remoteUser, role: 'coach', coachDeskId: coach.id }, { dbToken: data.token });
       setRole('coach');
     }
-    const local = getUsers()[localKey];
-    if (local?.coachRequest?.status === 'pending' && !remoteUser.coachId && remoteUser.coachRequest?.status !== 'pending' && data?.token) {
+    if (pendingBefore?.status === 'pending' && pendingBefore.coachId && !remoteUser.coachId && remoteUser.coachRequest?.status !== 'pending' && data?.token) {
       try {
-        const pushed = await HNP_DB.requestCoach(data.token, local.coachRequest.coachId);
+        const pushed = await HNP_DB.requestCoach(data.token, pendingBefore.coachId);
         applyRemoteUser(pushed, { dbToken: data.token });
       } catch { /* keep remote state */ }
+    }
+    if (data?.token && (localPremium || localUntil) && !(remoteUser.premium || remoteUser.subscriptionUntil) && typeof HNP_DB.syncSubscription === 'function') {
+      try {
+        const synced = await HNP_DB.syncSubscription(data.token, true, localUntil);
+        applyRemoteUser(synced, { dbToken: data.token });
+      } catch { /* local premium stays on this device until the next sync */ }
     }
     return { created: Boolean(data?.created || mode === 'signup'), user: currentUser() };
   }
@@ -788,7 +806,13 @@ const HNP = (() => {
     const token = dbToken();
     if (!token) throw new Error('برای همگام‌سازی حساب، یک‌بار خارج شو و دوباره وارد شو');
     const data = await HNP_DB.coachDesk(token, coachIdList(coachIds));
-    cacheRemoteUsers([...(data?.athletes || []), ...(data?.connectionRequests || [])]);
+    const athletes = Array.isArray(data?.athletes) ? data.athletes : [];
+    const requests = Array.isArray(data?.connectionRequests) ? data.connectionRequests : [];
+    cacheRemoteUsers([...athletes, ...requests]);
+    remoteDeskCache = {
+      athletes: new Set(athletes.map((user) => normalizeEmail(user?.email)).filter(Boolean)),
+      requests: new Set(requests.map((user) => normalizeEmail(user?.email)).filter(Boolean)),
+    };
     const deskId = coachIdList(coachIds)[0] || '';
     if (deskId) {
       const map = coachCapacityMap();
@@ -1248,6 +1272,10 @@ const HNP = (() => {
     const users = getUsers();
     users[session.email].premium = true;
     saveUsers(users);
+    if (useRemoteDb() && dbToken() && typeof HNP_DB.syncSubscription === 'function') {
+      const synced = await HNP_DB.syncSubscription(dbToken(), true, users[session.email].subscriptionUntil || null);
+      applyRemoteUser(synced, { dbToken: dbToken() });
+    }
   }
 
   function ensureLocalUser(email) {

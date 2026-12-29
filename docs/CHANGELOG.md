@@ -4,6 +4,7 @@ Newest entries first.
 
 ## 2026-12-29
 
+- Coach desk keeps its current layout. Specialized diet orders show registration date, delivery deadline, delay, explicit accept, and reject with a reason
 - Specialized diet orders keep a unique id, athlete-coach link, plan snapshot, visible status, and a duplicate-order guard. The athlete desk request button stays the same
 - When a specialized diet is accepted into the planner, the last diet-status step turns green like the completed steps
 - Athlete desk today's food card links to the planner so the rest of the meal plan and meal choices are visible there

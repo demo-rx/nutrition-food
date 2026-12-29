@@ -53,6 +53,7 @@ server/index.js
 | 2026-12-29 | Git coach connection uses shared Supabase tables | Athlete phone and coach laptop must see the same request, accept, and roster |
 | 2026-12-29 | Git specialized diet cycle uses the same shared store | Coach desk must see a diet request sent from another device |
 | 2026-12-29 | Specialized diet orders store a unique id and profile snapshot | Athlete and coach must see the same order status and the info needed to write the plan |
+| 2026-12-29 | Coach desk shows diet order dates, deadline, delay, accept, and reject reason | Coach must manage new and in-progress orders without changing the current desk layout |
 
 ## Data stores
 

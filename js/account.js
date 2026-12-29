@@ -250,6 +250,7 @@ const HNP = (() => {
       paidAt: raw.paidAt || null,
       declinedAt: raw.declinedAt || null,
       declinedBy: raw.declinedBy || '',
+      declineReason: String(raw.declineReason || '').trim(),
       expiredAt: raw.expiredAt || null,
       snapshot: raw.snapshot && typeof raw.snapshot === 'object' ? raw.snapshot : null,
     };
@@ -283,9 +284,10 @@ const HNP = (() => {
     const openedAt = Number(req?.at || 0);
     const readyAt = Number(req?.readyAt || plan?.dietAt || plan?.at || 0);
     const paidAt = Number(req?.paidAt || 0);
-    if (['requested', 'seen', 'preparing'].includes(key) && openedAt && now - openedAt > DIET_CYCLE_MS) key = 'expired';
     if (key === 'ready' && readyAt && now - readyAt > DIET_CYCLE_MS) key = 'expired';
     if (key === 'paid' && paidAt && now - paidAt > DIET_CYCLE_MS) key = 'expired';
+    const dueAt = openedAt ? openedAt + DIET_CYCLE_MS : 0;
+    const delayed = Boolean(dueAt && now > dueAt && ['requested', 'seen', 'preparing'].includes(key));
     const declinedBy = req?.declinedBy === 'coach' ? 'coach' : (key === 'declined' ? (req?.declinedBy || 'athlete') : '');
     const labels = {
       none: 'هنوز درخواست رژیم تخصصی ندادی.',
@@ -318,6 +320,10 @@ const HNP = (() => {
       label: labels[key] || labels.none,
       canRequest: key === 'none' || key === 'declined' || key === 'expired',
       declinedBy,
+      declineReason: String(req?.declineReason || '').trim(),
+      registeredAt: openedAt || 0,
+      dueAt,
+      delayed,
       steps,
       request: req,
     };
@@ -574,6 +580,7 @@ const HNP = (() => {
         flags: {
           dietRequested: ['requested', 'seen', 'preparing'].includes(cycle.key),
           dietCycle: cycle.key,
+          dietDelayed: Boolean(cycle.delayed),
           loggedToday: (() => {
             const today = dateKey(new Date());
             const todayLog = user.bundle?.log?.[today] || user.meals?.[today] || {};

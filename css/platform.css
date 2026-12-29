@@ -299,6 +299,7 @@
 .athlete-desk-card .btn { width: 100%; }
 .diet-cycle-now { font-weight: 700; color: var(--green-800, #166534); }
 .diet-order-id { margin: 0; }
+.diet-order-delay { margin: 0; font-weight: 700; color: #b45309; }
 .diet-order-history { margin: 0; }
 .diet-order-history ul { margin: 0.4rem 0 0; padding-inline-start: 1.1rem; }
 .diet-order-snap { margin: 0.2rem 0 0.4rem; }

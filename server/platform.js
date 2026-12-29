@@ -635,6 +635,7 @@ function dietRequestRecord(raw, skipHistory) {
     paidAt: raw.paidAt || null,
     declinedAt: raw.declinedAt || null,
     declinedBy: raw.declinedBy || '',
+    declineReason: String(raw.declineReason || '').trim(),
     expiredAt: raw.expiredAt || null,
     snapshot: raw.snapshot && typeof raw.snapshot === 'object' ? raw.snapshot : null,
   };
@@ -668,10 +669,22 @@ function dietCycleKey(request, plan, todayKey = dateKey(new Date()), now = Date.
   const openedAt = Number(req?.at || 0);
   const readyAt = Number(req?.readyAt || plan?.dietAt || plan?.at || 0);
   const paidAt = Number(req?.paidAt || 0);
-  if (['requested', 'seen', 'preparing'].includes(key) && openedAt && now - openedAt > DIET_CYCLE_MS) key = 'expired';
   if (key === 'ready' && readyAt && now - readyAt > DIET_CYCLE_MS) key = 'expired';
   if (key === 'paid' && paidAt && now - paidAt > DIET_CYCLE_MS) key = 'expired';
   return key;
+}
+
+function dietOrderTiming(request, plan, now = Date.now()) {
+  const req = dietRequestRecord(request);
+  const key = dietCycleKey(request, plan, dateKey(new Date()), now);
+  const openedAt = Number(req?.at || 0);
+  const dueAt = openedAt ? openedAt + DIET_CYCLE_MS : 0;
+  return {
+    registeredAt: openedAt || 0,
+    dueAt,
+    delayed: Boolean(dueAt && now > dueAt && ['requested', 'seen', 'preparing'].includes(key)),
+    declineReason: String(req?.declineReason || '').trim(),
+  };
 }
 
 function dietRequestView(user, coachId) {
@@ -818,6 +831,7 @@ function athleteFlags(user, review) {
     unanswered: Boolean(last && last.from === 'athlete'),
     dietRequested: ['requested', 'seen', 'preparing'].includes(cycleKey) || requestStatus === 'requested',
     dietCycle: cycleKey,
+    dietDelayed: dietOrderTiming(review.dietRequest, review.athletePlan).delayed,
   };
 }
 
@@ -1570,7 +1584,11 @@ function mountPlatform(app) {
     if (!['requested', 'seen', 'preparing'].includes(key)) {
       return res.status(400).json({ error: 'این درخواست دیگر قابل رد کردن نیست' });
     }
-    setDietRequest(athlete, coach.id, 'declined', { declinedBy: 'coach' });
+    const reason = String(req.body?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (reason.length < 3) {
+      return res.status(400).json({ error: 'دلیل رد سفارش را بنویس' });
+    }
+    setDietRequest(athlete, coach.id, 'declined', { declinedBy: 'coach', declineReason: reason });
     store.save(ctx.data);
     res.json({ dietRequest: dietRequestView(athlete, coach.id) });
   });

@@ -834,6 +834,18 @@
       `<li class="diet-cycle-step is-${esc(step.state)}"><span>${esc(step.label)}</span></li>`
     )).join('');
     const orderId = dietRequest?.id ? `<p class="diet-order-id">شناسه سفارش: <strong dir="ltr">${esc(dietRequest.id)}</strong></p>` : '';
+    const orderDateFa = (ms) => {
+      const n = Number(ms || 0);
+      return n ? new Date(n).toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+    };
+    const orderDates = cycle.registeredAt
+      ? `<p class="note">تاریخ ثبت سفارش: ${esc(orderDateFa(cycle.registeredAt))}</p>
+      ${cycle.dueAt ? `<p class="note">مهلت تحویل: ${esc(orderDateFa(cycle.dueAt))}</p>` : ''}
+      ${cycle.delayed ? '<p class="diet-order-delay">تأخیر در تحویل</p>' : ''}`
+      : '';
+    const declineNote = cycle.key === 'declined' && cycle.declineReason
+      ? `<p class="note">دلیل رد مربی: ${esc(cycle.declineReason)}</p>`
+      : '';
     const historyRows = Array.isArray(dietRequest?.history) ? dietRequest.history : [];
     const historyHtml = historyRows.length
       ? `<details class="diet-order-history"><summary>سابقه سفارش‌های قبلی</summary><ul>${historyRows.map((row) => `<li><strong dir="ltr">${esc(row.id || 'بدون شناسه')}</strong> · ${esc(row.status || '')}</li>`).join('')}</ul></details>`
@@ -874,7 +886,9 @@
     return `<section class="athlete-desk-card diet-cycle-card">
       <h3>وضعیت رژیم تخصصی</h3>
       ${orderId}
+      ${orderDates}
       <p class="diet-cycle-now">${esc(cycleLabel)}</p>
+      ${declineNote}
       ${snapHtml}
       <ol class="diet-cycle">${steps}</ol>
       ${requestBtn}
